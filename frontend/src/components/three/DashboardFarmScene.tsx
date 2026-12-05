@@ -10,6 +10,7 @@ import type {
   SoilType,
   SupportedCrop,
 } from '@/types/agrotwin';
+import type { FarmSolarLightingState } from '@/hooks/useOpenMeteo';
 import { CROP_BLOCK_WEBP, WebGLFallbackBoundary } from './WebGLFallbackBoundary';
 import { createSoilStrataMaps, seededRand, SOIL_COLOR_PROFILES } from './soilMaterials';
 import {
@@ -31,14 +32,21 @@ export interface DashboardFarmSceneProps {
   growthProgress?: number; // 0.06 (sowing) -> 1.0 (harvest)
   soilMoisturePct?: number;
   stressLevel?: number;
+  temperatureC?: number;
+  pondedDepthMm?: number;
   showSoilSection?: boolean;
   showRoots?: boolean;
   showWater?: boolean;
   showHotspots?: boolean;
   weatherRain?: boolean;
+  rainIntensityMm?: number;
   weatherCloudy?: boolean;
+  cloudCoverPct?: number;
   windSpeedKmh?: number;
+  windDirectionDeg?: number;
+  irrigationActive?: boolean;
   timeOfDay?: 'golden' | 'day' | 'night';
+  lightingState?: FarmSolarLightingState;
   heightClass?: string;
   enableBenchmarkToggle?: boolean;
 }
@@ -50,23 +58,53 @@ export interface HotspotInfo {
   position: [number, number, number];
 }
 
+const MAX_RAINDROPS = 420;
+
 const IrrigationSystemVisual: React.FC<{
   method: IrrigationMethod;
   footprint: Array<{ x: number; z: number }>;
   width: number;
   depth: number;
   rainActive: boolean;
-}> = ({ method, footprint, width, depth, rainActive }) => {
+  rainIntensityMm: number;
+  windSpeedKmh: number;
+  windDirectionDeg: number;
+  pondedDepthMm: number;
+  irrigationActive: boolean;
+  skyTintHex: string;
+  sunDir: [number, number, number];
+}> = ({
+  method,
+  footprint,
+  width,
+  depth,
+  rainActive,
+  rainIntensityMm,
+  windSpeedKmh,
+  windDirectionDeg,
+  pondedDepthMm,
+  irrigationActive,
+  skyTintHex,
+  sunDir,
+}) => {
   const sprayRef = useRef<THREE.Group>(null);
   const rainRef = useRef<THREE.InstancedMesh>(null);
   const dummy = useMemo(() => new THREE.Object3D(), []);
 
+  const activeDrops = useMemo(() => {
+    if (!rainActive && method !== 'rainfed') return 0;
+    if (rainIntensityMm > 0) {
+      return Math.min(MAX_RAINDROPS, Math.max(85, Math.round(rainIntensityMm * 28)));
+    }
+    return rainActive ? 220 : 0;
+  }, [rainActive, rainIntensityMm, method]);
+
   const raindrops = useMemo(
     () =>
-      Array.from({ length: 160 }, (_, i) => ({
-        x: (seededRand(i * 3 + 1) - 0.5) * width * 0.96,
-        z: (seededRand(i * 5 + 2) - 0.5) * depth * 0.96,
-        speed: 2.6 + seededRand(i * 7 + 3) * 1.9,
+      Array.from({ length: MAX_RAINDROPS }, (_, i) => ({
+        x: (seededRand(i * 3 + 1) - 0.5) * width * 1.04,
+        z: (seededRand(i * 5 + 2) - 0.5) * depth * 1.04,
+        speed: 2.8 + seededRand(i * 7 + 3) * 2.4,
         offset: seededRand(i * 11 + 4) * 3,
       })),
     [width, depth],
@@ -82,31 +120,60 @@ const IrrigationSystemVisual: React.FC<{
     return pts;
   }, [width, depth]);
 
+  const windRad = (windDirectionDeg * Math.PI) / 180;
+  const slantScale = THREE.MathUtils.clamp(windSpeedKmh / 45, 0.03, 0.36);
+
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime();
     if (sprayRef.current) {
-      sprayRef.current.rotation.y = t * 1.45;
+      sprayRef.current.rotation.y = t * (irrigationActive ? 2.1 : 1.0);
     }
-    if (rainRef.current && (method === 'rainfed' || rainActive)) {
-      raindrops.forEach((d, i) => {
-        const y = 2.45 - ((t * d.speed + d.offset) % 2.2);
-        dummy.position.set(d.x, y, d.z);
-        dummy.rotation.set(0, 0, 0.06);
+    if (rainRef.current && activeDrops > 0) {
+      for (let i = 0; i < MAX_RAINDROPS; i++) {
+        if (i >= activeDrops) {
+          dummy.position.set(0, -10, 0);
+          dummy.scale.set(0, 0, 0);
+          dummy.updateMatrix();
+          rainRef.current.setMatrixAt(i, dummy.matrix);
+          continue;
+        }
+        const d = raindrops[i];
+        const fallFrac = ((t * d.speed + d.offset) % 2.45) / 2.45;
+        const y = 2.65 - fallFrac * 2.42;
+        dummy.position.set(
+          d.x + Math.cos(windRad) * fallFrac * slantScale * 0.85,
+          y,
+          d.z + Math.sin(windRad) * fallFrac * slantScale * 0.85,
+        );
+        dummy.rotation.set(Math.sin(windRad) * slantScale, 0, -Math.cos(windRad) * slantScale);
+        dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
-        rainRef.current!.setMatrixAt(i, dummy.matrix);
-      });
+        rainRef.current.setMatrixAt(i, dummy.matrix);
+      }
       rainRef.current.instanceMatrix.needsUpdate = true;
     }
   });
 
+  const showStandingWater =
+    method === 'flood' || method === 'alternate_wetting_drying' || pondedDepthMm > 2;
+  const waterOpacity =
+    method === 'flood' || pondedDepthMm > 25
+      ? 0.8
+      : pondedDepthMm > 5
+        ? 0.56
+        : 0.44;
+  const waterY = 0.25 + THREE.MathUtils.clamp(pondedDepthMm / 1200, 0, 0.045);
+
   return (
     <group>
-      {(method === 'flood' || method === 'alternate_wetting_drying') && (
+      {showStandingWater && (
         <WaterShaderLayer
           footprint={footprint}
-          y={0.252}
-          opacity={method === 'flood' ? 0.78 : 0.48}
+          y={waterY}
+          opacity={waterOpacity}
           rippleCenters={rippleCenters}
+          skyTintHex={skyTintHex}
+          sunDir={sunDir}
         />
       )}
 
@@ -115,11 +182,11 @@ const IrrigationSystemVisual: React.FC<{
           <mesh key={i} position={[0, 0.249, zNorm * (depth * 0.44)]} rotation={[-Math.PI / 2, 0, 0]}>
             <planeGeometry args={[width * 0.9, 0.16]} />
             <meshStandardMaterial
-              color="#4D7E8A"
+              color={irrigationActive ? '#3D8296' : '#4D7E8A'}
               transparent
-              opacity={0.76}
-              roughness={0.14}
-              metalness={0.35}
+              opacity={irrigationActive ? 0.86 : 0.64}
+              roughness={0.12}
+              metalness={0.38}
             />
           </mesh>
         ))}
@@ -133,8 +200,14 @@ const IrrigationSystemVisual: React.FC<{
             </mesh>
             {[-0.36, -0.18, 0, 0.18, 0.36].map((xNorm, j) => (
               <mesh key={j} position={[xNorm * width, 0.012, 0]}>
-                <sphereGeometry args={[0.02, 8, 8]} />
-                <meshStandardMaterial color="#58B0C6" roughness={0.12} metalness={0.35} />
+                <sphereGeometry args={[irrigationActive ? 0.026 : 0.019, 8, 8]} />
+                <meshStandardMaterial
+                  color={irrigationActive ? '#75DCFA' : '#58B0C6'}
+                  emissive={irrigationActive ? '#267C96' : '#000000'}
+                  emissiveIntensity={irrigationActive ? 0.55 : 0}
+                  roughness={0.12}
+                  metalness={0.35}
+                />
               </mesh>
             ))}
           </group>
@@ -151,20 +224,24 @@ const IrrigationSystemVisual: React.FC<{
               <cylinderGeometry args={[0.015, 0.015, 0.24, 6]} />
               <meshStandardMaterial color="#D4A373" metalness={0.5} roughness={0.32} />
             </mesh>
-            {[-0.55, -0.32, 0.32, 0.55].map((d, idx) => (
+            {[-0.65, -0.42, -0.22, 0.22, 0.42, 0.65].map((d, idx) => (
               <mesh key={idx} position={[d, -0.09 * Math.abs(d), 0]}>
-                <sphereGeometry args={[0.024, 8, 8]} />
-                <meshStandardMaterial color="#9BE0F0" transparent opacity={0.78} />
+                <sphereGeometry args={[irrigationActive ? 0.028 : 0.018, 8, 8]} />
+                <meshStandardMaterial
+                  color="#9BE0F0"
+                  transparent
+                  opacity={irrigationActive ? 0.85 : 0.48}
+                />
               </mesh>
             ))}
           </group>
         </group>
       )}
 
-      {(method === 'rainfed' || rainActive) && (
-        <instancedMesh ref={rainRef} args={[undefined, undefined, raindrops.length]}>
-          <cylinderGeometry args={[0.005, 0.005, 0.15, 4]} />
-          <meshBasicMaterial color="#A8D8EA" transparent opacity={0.65} />
+      {activeDrops > 0 && (
+        <instancedMesh ref={rainRef} args={[undefined, undefined, MAX_RAINDROPS]}>
+          <cylinderGeometry args={[0.0045, 0.0045, 0.16, 4]} />
+          <meshBasicMaterial color="#AEDDF0" transparent opacity={0.68} />
         </instancedMesh>
       )}
     </group>
@@ -375,14 +452,21 @@ export const DashboardFarmScene: React.FC<DashboardFarmSceneProps> = ({
   growthProgress = 0.85,
   soilMoisturePct,
   stressLevel = 0,
+  temperatureC = 26,
+  pondedDepthMm = 0,
   showSoilSection = true,
   showRoots = true,
   showWater = true,
   showHotspots = true,
   weatherRain = false,
+  rainIntensityMm = 0,
   weatherCloudy = false,
+  cloudCoverPct,
   windSpeedKmh = 11,
+  windDirectionDeg = 220,
+  irrigationActive = false,
   timeOfDay = 'golden',
+  lightingState,
   heightClass = 'h-[440px] sm:h-[520px]',
   enableBenchmarkToggle = true,
 }) => {
@@ -419,17 +503,22 @@ export const DashboardFarmScene: React.FC<DashboardFarmSceneProps> = ({
     [plot.footprint, showSoilSection],
   );
 
+  const effectiveCloudPct =
+    cloudCoverPct !== undefined ? THREE.MathUtils.clamp(cloudCoverPct, 0, 100) : weatherCloudy ? 78 : 15;
+  const effectivePhase = lightingState?.timeOfDay3D ?? timeOfDay;
+  const effectiveRain = weatherRain || rainIntensityMm > 0.2;
+
   const moistureFactor = useMemo(() => {
     if (soilMoisturePct !== undefined) {
-      return THREE.MathUtils.clamp(soilMoisturePct / 50, 0.15, 1.0);
+      return THREE.MathUtils.clamp(soilMoisturePct / 90, 0.15, 1.0);
     }
     let m = 0.38;
     if (irrigationMethod === 'flood') m = 0.92;
     else if (irrigationMethod === 'alternate_wetting_drying') m = 0.76;
     else if (irrigationMethod === 'furrow' || irrigationMethod === 'drip' || irrigationMethod === 'sprinkler') m = 0.62;
-    if (weatherRain) m = Math.min(1, m + 0.22);
+    if (effectiveRain) m = Math.min(1, m + 0.22);
     return m;
-  }, [soilMoisturePct, irrigationMethod, weatherRain]);
+  }, [soilMoisturePct, irrigationMethod, effectiveRain]);
 
   const effectiveSoil = soilType === 'unknown' ? 'loamy' : soilType;
   const { map: strataMap, bumpMap: strataBump, topMap } = useMemo(
@@ -459,6 +548,70 @@ export const DashboardFarmScene: React.FC<DashboardFarmSceneProps> = ({
       position: [0, -0.18, plot.depth * 0.5 + 0.06],
     },
   ];
+
+  const atmosphere = useMemo(() => {
+    const cloudDim = 1 - (effectiveCloudPct / 100) * 0.56;
+    const isNight = effectivePhase === 'night';
+    const isGolden = effectivePhase === 'golden';
+    const sunElev = lightingState?.sunElevationDeg ?? (isNight ? -18 : isGolden ? 16 : 56);
+    const sunAz = lightingState?.sunAzimuthDeg ?? (isGolden ? 245 : 155);
+
+    const elevRad = THREE.MathUtils.degToRad(Math.max(8, sunElev));
+    const azRad = THREE.MathUtils.degToRad(sunAz);
+    const sunR = 11;
+    const sunPos: [number, number, number] = isNight
+      ? [-5, 7.5, -7]
+      : [
+          Math.cos(azRad) * Math.cos(elevRad) * sunR,
+          Math.sin(elevRad) * sunR,
+          Math.sin(azRad) * Math.cos(elevRad) * sunR,
+        ];
+
+    const fogColor = isNight
+      ? '#091216'
+      : effectiveCloudPct > 65
+        ? '#3E4C46'
+        : isGolden
+          ? '#323A2B'
+          : '#2C3F31';
+    const skyLight = isNight
+      ? '#627FA6'
+      : effectiveCloudPct > 65
+        ? '#CBD5D0'
+        : isGolden
+          ? '#FFE0AA'
+          : '#FFF8E6';
+    const sunColor = isNight
+      ? '#A8C2E8'
+      : effectiveCloudPct > 65
+        ? '#DCE4DF'
+        : isGolden
+          ? '#FFD084'
+          : '#FFFCEB';
+    const sunIntensity = isNight ? 0.52 : (isGolden ? 2.15 : 2.55) * cloudDim;
+    const hemiIntensity = isNight ? 0.36 : (effectiveCloudPct > 65 ? 0.64 : 0.72);
+    const exposure = isNight ? 0.46 : THREE.MathUtils.lerp(1.08, 0.78, effectiveCloudPct / 100);
+    const waterTint = isNight ? '#3B516E' : isGolden ? '#E0AD6C' : '#96BFCE';
+
+    return {
+      isNight,
+      isGolden,
+      sunPos,
+      sunOrbPos: [sunPos[0] * 1.45, Math.max(2.2, sunPos[1] * 0.9), sunPos[2] * 1.45] as [
+        number,
+        number,
+        number,
+      ],
+      fogColor,
+      skyLight,
+      sunColor,
+      sunIntensity,
+      hemiIntensity,
+      exposure,
+      waterTint,
+      sunDir: [sunPos[0], sunPos[1], sunPos[2]] as [number, number, number],
+    };
+  }, [effectiveCloudPct, effectivePhase, lightingState]);
 
   const setCameraPreset = (preset: 'perspective' | 'top' | 'cross_section') => {
     if (!controlsRef.current) return;
@@ -505,49 +658,34 @@ export const DashboardFarmScene: React.FC<DashboardFarmSceneProps> = ({
             gl={{
               antialias: true,
               toneMapping: THREE.ACESFilmicToneMapping,
-              toneMappingExposure: timeOfDay === 'night' ? 0.48 : weatherCloudy ? 0.88 : 1.08,
+              toneMappingExposure: atmosphere.exposure,
             }}
           >
-            <fog
-              attach="fog"
-              args={[
-                timeOfDay === 'night' ? '#0C1612' : weatherCloudy ? '#425248' : '#2C3A2B',
-                9,
-                28,
-              ]}
-            />
-            <hemisphereLight
-              args={[
-                timeOfDay === 'night'
-                  ? '#6883A8'
-                  : timeOfDay === 'day'
-                    ? '#FFF9E8'
-                    : weatherCloudy
-                      ? '#D6DCD8'
-                      : '#FFE3B3',
-                '#1D291E',
-                timeOfDay === 'night' ? 0.38 : weatherCloudy ? 0.58 : 0.72,
-              ]}
-            />
+            <fog attach="fog" args={[atmosphere.fogColor, 9, 28]} />
+            <hemisphereLight args={[atmosphere.skyLight, '#1D291E', atmosphere.hemiIntensity]} />
             <directionalLight
-              position={timeOfDay === 'day' ? [2, 9, 3] : [6.5, 6.2, -5.5]}
-              intensity={timeOfDay === 'night' ? 0.55 : weatherCloudy ? 1.05 : 2.35}
-              color={timeOfDay === 'night' ? '#9CB4D8' : timeOfDay === 'day' ? '#FFFDF5' : '#FFD38A'}
-              castShadow
+              position={atmosphere.sunPos}
+              intensity={atmosphere.sunIntensity}
+              color={atmosphere.sunColor}
+              castShadow={effectiveCloudPct < 88}
               shadow-mapSize-width={1024}
               shadow-mapSize-height={1024}
             />
-            <directionalLight position={[-4.5, 4.5, 5.2]} intensity={0.75} color="#FFF0D6" />
+            <directionalLight
+              position={[-4.5, 4.5, 5.2]}
+              intensity={atmosphere.isNight ? 0.25 : 0.68}
+              color={atmosphere.isNight ? '#5C779E' : '#FFF0D6'}
+            />
 
             <SurroundingLandscape />
 
-            {/* Golden-hour atmospheric sun halo in distant sky */}
-            {timeOfDay !== 'night' && (
-              <mesh position={[12, 5.2, -16]}>
-                <sphereGeometry args={[1.4, 24, 24]} />
-                <meshBasicMaterial color={timeOfDay === 'day' ? '#FFF8DC' : '#FFD28A'} />
-              </mesh>
-            )}
+            {/* Sun / Moon celestial body driven by farm location sunrise/sunset + timezone */}
+            <mesh position={atmosphere.sunOrbPos}>
+              <sphereGeometry args={[atmosphere.isNight ? 0.95 : 1.35, 24, 24]} />
+              <meshBasicMaterial
+                color={atmosphere.isNight ? '#DCE9FF' : atmosphere.isGolden ? '#FFD28A' : '#FFF8DC'}
+              />
+            </mesh>
 
             <group position={[0, -0.06, 0]}>
               {/* Dynamic Extruded Stratified Cutaway Terrain */}
@@ -614,7 +752,14 @@ export const DashboardFarmScene: React.FC<DashboardFarmSceneProps> = ({
                   footprint={plot.footprint}
                   width={plot.width}
                   depth={plot.depth}
-                  rainActive={weatherRain}
+                  rainActive={effectiveRain}
+                  rainIntensityMm={rainIntensityMm}
+                  windSpeedKmh={windSpeedKmh}
+                  windDirectionDeg={windDirectionDeg}
+                  pondedDepthMm={pondedDepthMm}
+                  irrigationActive={irrigationActive}
+                  skyTintHex={atmosphere.waterTint}
+                  sunDir={atmosphere.sunDir}
                 />
               )}
 
@@ -626,6 +771,9 @@ export const DashboardFarmScene: React.FC<DashboardFarmSceneProps> = ({
                 depth={plot.depth}
                 growthProgress={growthProgress}
                 windSpeedKmh={windSpeedKmh}
+                windDirectionDeg={windDirectionDeg}
+                stressLevel={stressLevel}
+                temperatureC={temperatureC}
               />
 
               {/* Futuristic Digital Twin Holographic Scan Frame & Telemetry Grid */}

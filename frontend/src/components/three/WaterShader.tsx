@@ -7,6 +7,8 @@ interface WaterShaderLayerProps {
   y?: number;
   opacity?: number;
   rippleCenters?: Array<{ x: number; z: number }>;
+  skyTintHex?: string;
+  sunDir?: [number, number, number];
 }
 
 const VERTEX_SHADER = `
@@ -24,6 +26,7 @@ const FRAGMENT_SHADER = `
   uniform float uTime;
   uniform float uOpacity;
   uniform vec3 uSunDir;
+  uniform vec3 uSkyTint;
   uniform vec2 uRipples[12];
   varying vec2 vUv;
   varying vec3 vWorldPos;
@@ -50,10 +53,9 @@ const FRAGMENT_SHADER = `
     vec3 halfVec = normalize(uSunDir + viewDir);
     float spec = pow(max(dot(normal, halfVec), 0.0), 48.0);
 
-    vec3 deepWater = vec3(0.22, 0.29, 0.21);
-    vec3 skyTint = vec3(0.86, 0.68, 0.44); // Golden sunset reflection
-    vec3 col = mix(deepWater, skyTint, clamp(fresnel * 0.85 + 0.18, 0.0, 1.0));
-    col += vec3(1.0, 0.88, 0.66) * (spec * 0.9 + max(rippleRing, 0.0) * 0.18);
+    vec3 deepWater = vec3(0.14, 0.22, 0.18);
+    vec3 col = mix(deepWater, uSkyTint, clamp(fresnel * 0.85 + 0.18, 0.0, 1.0));
+    col += uSkyTint * (spec * 0.85 + max(rippleRing, 0.0) * 0.16);
 
     gl_FragColor = vec4(col, uOpacity);
   }
@@ -64,6 +66,8 @@ export const WaterShaderLayer: React.FC<WaterShaderLayerProps> = ({
   y = 0.252,
   opacity = 0.72,
   rippleCenters = [],
+  skyTintHex = '#DBAD70',
+  sunDir = [0.6, 0.55, -0.5],
 }) => {
   const matRef = useRef<THREE.ShaderMaterial>(null);
 
@@ -88,13 +92,15 @@ export const WaterShaderLayer: React.FC<WaterShaderLayerProps> = ({
       const c = rippleCenters[i];
       padded.push(c ? new THREE.Vector2(c.x, c.z) : new THREE.Vector2(99, 99));
     }
+    const tint = new THREE.Color(skyTintHex);
     return {
       uTime: { value: 0 },
       uOpacity: { value: opacity },
-      uSunDir: { value: new THREE.Vector3(0.6, 0.55, -0.5).normalize() },
+      uSunDir: { value: new THREE.Vector3(sunDir[0], sunDir[1], sunDir[2]).normalize() },
+      uSkyTint: { value: tint },
       uRipples: { value: padded },
     };
-  }, [opacity, rippleCenters]);
+  }, [opacity, rippleCenters, skyTintHex, sunDir]);
 
   useFrame(({ clock }) => {
     if (matRef.current) {

@@ -276,9 +276,22 @@ export const catalogService = {
 };
 
 export const weatherService = {
-  getForLocation: (latitude: number, longitude: number) =>
+  getForLocation: (latitude: number, longitude: number, refresh = false) =>
     request<{ current: WeatherCurrent; forecast_7d?: unknown[]; history_14d?: unknown[]; alerts?: unknown[] }>(
-      `/weather?lat=${latitude}&lon=${longitude}`,
+      `/weather?lat=${latitude}&lon=${longitude}${refresh ? '&refresh=true' : ''}`,
+    ),
+  getSoilInit: (latitude: number, longitude: number, soilType: string, refresh = false) =>
+    request<{
+      estimatedSoilMoisturePct: number;
+      soilMoistureBand: 'dry' | 'moist' | 'saturated';
+      volumetricMoistureM3M3: number | null;
+      rain14dMm: number;
+      et0_14dMm: number | null;
+      estimationMethod: string;
+      isPhysicalSensor: boolean;
+      disclaimer: string;
+    }>(
+      `/weather/soil-init?lat=${latitude}&lon=${longitude}&soil_type=${encodeURIComponent(soilType)}${refresh ? '&refresh=true' : ''}`,
     ),
   getForFarm: (farmId: string) => request<Record<string, unknown>>(`/weather/farm/${farmId}`),
   getAlerts: (latitude: number, longitude: number) =>
@@ -286,15 +299,27 @@ export const weatherService = {
 };
 
 export const simulationService = {
-  run: (farmId: string) =>
+  run: (farmId: string, options?: { waterSupplyMm?: number; persistWaterSupply?: boolean }) =>
     request<SimulationOutputs>('/simulation/run', {
       method: 'POST',
-      body: JSON.stringify({ farm_id: farmId }),
+      body: JSON.stringify({
+        farm_id: farmId,
+        ...(options?.waterSupplyMm !== undefined
+          ? {
+              water_supply_mm: options.waterSupplyMm,
+              persist_water_supply: options.persistWaterSupply ?? true,
+            }
+          : {}),
+      }),
     }),
-  createAsync: (farmId: string, runAsync = true) =>
+  createAsync: (farmId: string, runAsync = true, waterSupplyMm?: number) =>
     request<{ id: string; status: string }>('/simulations', {
       method: 'POST',
-      body: JSON.stringify({ farm_id: farmId, run_async: runAsync }),
+      body: JSON.stringify({
+        farm_id: farmId,
+        run_async: runAsync,
+        ...(waterSupplyMm !== undefined ? { water_supply_mm: waterSupplyMm } : {}),
+      }),
     }),
   status: (simulationId: string) => request<Record<string, unknown>>(`/simulations/${simulationId}`),
   timeline: (simulationId: string) =>

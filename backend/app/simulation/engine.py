@@ -281,9 +281,14 @@ def run_crop_simulation(
     total_rain = 0.0
     total_irrig_effective = 0.0
     total_drainage = 0.0
+    total_runoff = 0.0
+    total_infiltration = 0.0
     water_stress_days = 0
     heat_stress_days = 0
+    cold_stress_days = 0
+    soil_temp_c = float(weather_series[0]["t_min_c"] + weather_series[0]["t_max_c"]) * 0.5 if weather_series else 22.0
     daily_rows: list[dict[str, Any]] = []
+    daily_hydrology: list[dict[str, Any]] = []
 
     for idx, w in enumerate(weather_series):
         daily_gdd = compute_daily_gdd(w["t_max_c"], w["t_min_c"], t_base, t_upper)
@@ -359,10 +364,18 @@ def run_crop_simulation(
         temp_stress_idx = 0.0
         if w["t_max_c"] > heat_stress_c:
             temp_stress_idx = round(min((w["t_max_c"] - heat_stress_c) / 8.0, 0.75), 3)
-        if temp_stress_idx > 0.2:
-            heat_stress_days += 1
+            if temp_stress_idx > 0.2:
+                heat_stress_days += 1
+        elif w["t_min_c"] < max(t_base - 1.5, 1.5):
+            cold_delta = max(t_base - 1.5, 1.5) - w["t_min_c"]
+            temp_stress_idx = round(min(cold_delta / 7.5, 0.75), 3)
+            if temp_stress_idx > 0.2:
+                cold_stress_days += 1
         if water_stress_idx > 0.25:
             water_stress_days += 1
+
+        t_mean_c = (float(w["t_max_c"]) + float(w["t_min_c"])) * 0.5
+        soil_temp_c = round(0.72 * soil_temp_c + 0.28 * t_mean_c, 1)
 
         kc = _kc_for_fraction(frac, kc_cfg)
         et0_mm = float(w["et0_mm"])
@@ -406,11 +419,26 @@ def run_crop_simulation(
         total_rain += rain_mm
         total_irrig_effective += irrig_applied_mm
         total_drainage += drainage_mm
+        total_runoff += runoff_mm
+        total_infiltration += infiltrated_to_soil
 
         # Normalized relative moisture % for 3D UI
         rel_moisture_pct = round(
             max(min((vol_moisture_pct - theta_wp) / max(theta_fc - theta_wp, 5.0) * 80.0 + 15.0, 99.0), 8.0),
             1,
+        )
+        available_water_mm = round(max(current_storage_mm - wp_storage_mm, 0.0), 1)
+        daily_hydrology.append(
+            {
+                "day_index": idx + 1,
+                "runoff_mm": round(runoff_mm, 2),
+                "infiltration_mm": round(infiltrated_to_soil, 2),
+                "drainage_mm": round(drainage_mm, 2),
+                "soil_temp_c": soil_temp_c,
+                "t_max_c": round(float(w["t_max_c"]), 1),
+                "t_min_c": round(float(w["t_min_c"]), 1),
+                "available_water_mm": available_water_mm,
+            }
         )
 
         daily_rows.append(
@@ -461,6 +489,11 @@ def run_crop_simulation(
         else (inputs.sowing_date + timedelta(days=cycle_days)).isoformat()
     )
 
+    recommended_irrigation_mm = round(
+        max((total_etc - (total_rain - total_runoff) * 0.85) / max(eff_irrig, 0.45), 0.0),
+        1,
+    )
+
     summary = {
         "engine": engine_name,
         "cycle_days": cycle_days,
@@ -473,11 +506,17 @@ def run_crop_simulation(
         "total_et0_mm": round(total_et0, 1),
         "total_etc_mm": round(total_etc, 1),
         "total_rain_mm": round(total_rain, 1),
+        "total_runoff_mm": round(total_runoff, 1),
+        "total_infiltration_mm": round(total_infiltration, 1),
         "total_effective_irrigation_mm": round(total_irrig_effective, 1),
         "total_drainage_mm": round(total_drainage, 1),
+        "recommended_irrigation_mm": recommended_irrigation_mm,
+        "water_supply_mm": round(inputs.water_supply_mm, 1),
         "water_productivity_kg_m3": water_productivity_kg_m3,
         "water_stress_days": water_stress_days,
         "heat_stress_days": heat_stress_days,
+        "cold_stress_days": cold_stress_days,
+        "daily_hydrology": daily_hydrology,
     }
 
     return {

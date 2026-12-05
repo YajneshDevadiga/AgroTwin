@@ -260,6 +260,36 @@ export interface DiseaseCapabilitiesResponse {
   setup_instructions?: string | null;
 }
 
+export interface SimulationTimelineRow {
+  day: number;
+  date: string;
+  stage: string;
+  daysToHarvest: number;
+  estimatedHarvestDate: string;
+  gddCum: number;
+  canopyCoverPct: number;
+  lai: number;
+  plantHeightM: number;
+  rootDepthM: number;
+  soilMoisturePct: number;
+  soilMoistureTopPct?: number;
+  pondedDepthMm: number;
+  et0Mm: number;
+  etcMm: number;
+  irrigationMm: number;
+  rainMm: number;
+  waterStressIdx: number;
+  tempStressIdx?: number;
+  biomassTHa: number;
+  runoffMm?: number;
+  infiltrationMm?: number;
+  drainageMm?: number;
+  soilTempC?: number | null;
+  tMaxC?: number | null;
+  tMinC?: number | null;
+  availableWaterMm?: number | null;
+}
+
 export interface SimulationOutputs {
   cropAgeDays: number;
   growthStage: 'sowing' | 'germination' | 'vegetative' | 'reproductive' | 'maturity' | 'harvest';
@@ -270,7 +300,13 @@ export interface SimulationOutputs {
   evapotranspirationMmDay: number;
   waterStressIndex: number;
   irrigationDemandMm: number;
+  recommendedIrrigationMm?: number;
+  waterSupplyMm?: number;
+  totalDrainageMm?: number;
+  totalRunoffMm?: number;
+  waterProductivityKgM3?: number;
   estimatedHarvestDate: string;
   simulatedYieldKgPerHa: number;
   isDemonstration: boolean;
+  timeline?: SimulationTimelineRow[];
 }

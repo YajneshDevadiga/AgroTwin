@@ -15,8 +15,9 @@ import { GuestRestrictionPrompt } from '@/components/common/GuestRestrictionProm
 import { DashboardTopNav } from '@/components/navigation/DashboardTopNav';
 import { FloatingVerticalToolbar } from '@/components/navigation/FloatingVerticalToolbar';
 import { DashboardFarmScene } from '@/components/three/DashboardFarmScene';
+import { useOpenMeteo } from '@/hooks/useOpenMeteo';
 import { DEFAULT_DEMO_FARM, useAppStore } from '@/stores/useAppStore';
-import type { IrrigationMethod, SoilType } from '@/types/agrotwin';
+import type { IrrigationFrequency, IrrigationMethod, SoilType } from '@/types/agrotwin';
 import { CROP_VARIETIES, runDailyWaterBalanceModel } from '@/utils/cropScience';
 
 export const ScenarioLabPage: React.FC = () => {
@@ -29,9 +30,24 @@ export const ScenarioLabPage: React.FC = () => {
     [farms, activeFarmId],
   );
 
+  const weatherQuery = useOpenMeteo(
+    baselineFarm.location.latitude,
+    baselineFarm.location.longitude,
+  );
+
   const [tempShiftC, setTempShiftC] = useState(1.5);
   const [rainShiftPct, setRainShiftPct] = useState(-20);
+  const [altHumidityPct, setAltHumidityPct] = useState(62);
+  const [altWindSpeedKmh, setAltWindSpeedKmh] = useState(14);
+  const [altSolarWm2, setAltSolarWm2] = useState(540);
+  const [altCloudCoverPct, setAltCloudCoverPct] = useState(25);
+  const [altInitialMoisturePct, setAltInitialMoisturePct] = useState(
+    baselineFarm.initialSoilMoisturePct ?? 58,
+  );
   const [altIrrigation, setAltIrrigation] = useState<IrrigationMethod>('drip');
+  const [altIrrigationFrequency, setAltIrrigationFrequency] = useState<IrrigationFrequency>(
+    baselineFarm.irrigationFrequency ?? 'every_3_days',
+  );
   const [altSoil, setAltSoil] = useState<SoilType>(baselineFarm.soilType);
   const [altVariety, setAltVariety] = useState<string>(
     baselineFarm.cropVariety ?? CROP_VARIETIES[baselineFarm.cropType][0].label,
@@ -41,23 +57,36 @@ export const ScenarioLabPage: React.FC = () => {
   const [timelineDay, setTimelineDay] = useState(65);
   const [scenarioRan, setScenarioRan] = useState(true);
 
+  const baseTemp = weatherQuery.data?.current.temperatureC ?? 25;
+  const baseRain = weatherQuery.data?.daily[0]?.precipitationMm ?? 2.5;
+  const baseEt0 = weatherQuery.data?.daily[0]?.et0Mm ?? 4.2;
+
   const baselineSeries = useMemo(
     () =>
-      runDailyWaterBalanceModel(baselineFarm, {
-        waterSupplyMm: baselineFarm.waterSupplyMm ?? 35,
-        irrigationFrequency: baselineFarm.irrigationFrequency ?? 'every_3_days',
-        initialSoilMoisturePct: baselineFarm.initialSoilMoisturePct ?? 58,
-        tempOffsetC: 0,
-        humidityPct: 65,
-        rainMultiplier: 1,
-        windSpeedKmh: 10,
-        solarRadiationWm2: 520,
-        cloudCoverPct: 25,
-        fertilityStressPct: 0,
-        drainageRate: baselineFarm.soilType === 'clay' ? 'poor' : 'well',
-        groundwaterDepthM: 3.5,
-      }),
-    [baselineFarm],
+      runDailyWaterBalanceModel(
+        baselineFarm,
+        {
+          waterSupplyMm: baselineFarm.waterSupplyMm ?? 35,
+          irrigationFrequency: baselineFarm.irrigationFrequency ?? 'every_3_days',
+          initialSoilMoisturePct:
+            baselineFarm.initialSoilMoisturePct ??
+            weatherQuery.data?.current.soilMoistureEstimatePct ??
+            58,
+          tempOffsetC: 0,
+          humidityPct: weatherQuery.data?.current.humidityPct ?? 65,
+          rainMultiplier: 1,
+          windSpeedKmh: weatherQuery.data?.current.windSpeedKmh ?? 10,
+          solarRadiationWm2: weatherQuery.data?.current.solarRadiationWm2 ?? 520,
+          cloudCoverPct: weatherQuery.data?.current.cloudCoverPct ?? 25,
+          fertilityStressPct: 0,
+          drainageRate: baselineFarm.soilType === 'clay' ? 'poor' : 'well',
+          groundwaterDepthM: 3.5,
+        },
+        baseTemp,
+        baseRain,
+        baseEt0,
+      ),
+    [baselineFarm, weatherQuery.data, baseTemp, baseRain, baseEt0],
   );
 
   const altSeries = useMemo(
@@ -71,20 +100,41 @@ export const ScenarioLabPage: React.FC = () => {
         },
         {
           waterSupplyMm: irrigationQtyMm,
-          irrigationFrequency: altIrrigation === 'rainfed' ? 'rainfed_only' : 'every_3_days',
-          initialSoilMoisturePct: baselineFarm.initialSoilMoisturePct ?? 58,
+          irrigationFrequency: altIrrigation === 'rainfed' ? 'rainfed_only' : altIrrigationFrequency,
+          initialSoilMoisturePct: altInitialMoisturePct,
           tempOffsetC: tempShiftC,
-          humidityPct: 62,
+          humidityPct: altHumidityPct,
           rainMultiplier: Math.max(0.2, 1 + rainShiftPct / 100),
-          windSpeedKmh: 12,
-          solarRadiationWm2: 540,
-          cloudCoverPct: rainShiftPct > 10 ? 60 : 22,
+          windSpeedKmh: altWindSpeedKmh,
+          solarRadiationWm2: altSolarWm2,
+          cloudCoverPct: altCloudCoverPct,
           fertilityStressPct,
           drainageRate: altSoil === 'clay' ? 'poor' : 'well',
           groundwaterDepthM: 3.5,
         },
+        baseTemp,
+        baseRain,
+        baseEt0,
       ),
-    [baselineFarm, altSoil, altIrrigation, altVariety, irrigationQtyMm, tempShiftC, rainShiftPct, fertilityStressPct],
+    [
+      baselineFarm,
+      altSoil,
+      altIrrigation,
+      altIrrigationFrequency,
+      altVariety,
+      irrigationQtyMm,
+      altInitialMoisturePct,
+      tempShiftC,
+      altHumidityPct,
+      rainShiftPct,
+      altWindSpeedKmh,
+      altSolarWm2,
+      altCloudCoverPct,
+      fertilityStressPct,
+      baseTemp,
+      baseRain,
+      baseEt0,
+    ],
   );
 
   const baseEnd = baselineSeries[baselineSeries.length - 1];
@@ -262,15 +312,102 @@ export const ScenarioLabPage: React.FC = () => {
 
               <label>
                 <span className="font-semibold text-[#D4A373]">
-                  Irrigation Dose ({irrigationQtyMm} mm)
+                  Water Supply Dose ({irrigationQtyMm} mm)
                 </span>
                 <input
                   type="range"
                   min={0}
-                  max={80}
+                  max={120}
                   step={2}
                   value={irrigationQtyMm}
                   onChange={(e) => setIrrigationQtyMm(Number(e.target.value))}
+                  className="mt-2 w-full accent-[#D4A373]"
+                />
+              </label>
+
+              <label>
+                <span className="font-semibold text-[#D4A373]">Irrigation Frequency</span>
+                <select
+                  value={altIrrigationFrequency}
+                  onChange={(e) => setAltIrrigationFrequency(e.target.value as IrrigationFrequency)}
+                  className="mt-1.5 w-full rounded-xl border border-[#FEFAE0]/20 bg-[#0F1413] px-3 py-2 text-xs text-[#FEFAE0]"
+                >
+                  <option value="daily">Daily</option>
+                  <option value="every_3_days">Every 3 Days</option>
+                  <option value="weekly">Weekly</option>
+                  <option value="biweekly">Biweekly</option>
+                  <option value="stage_based">Stage-Based</option>
+                  <option value="rainfed_only">Rainfed Only</option>
+                </select>
+              </label>
+
+              <label>
+                <span className="font-semibold text-[#D4A373]">
+                  Initial Soil Moisture ({altInitialMoisturePct}%)
+                </span>
+                <input
+                  type="range"
+                  min={15}
+                  max={95}
+                  value={altInitialMoisturePct}
+                  onChange={(e) => setAltInitialMoisturePct(Number(e.target.value))}
+                  className="mt-2 w-full accent-[#D4A373]"
+                />
+              </label>
+
+              <label>
+                <span className="font-semibold text-[#D4A373]">
+                  Humidity ({altHumidityPct}%)
+                </span>
+                <input
+                  type="range"
+                  min={15}
+                  max={98}
+                  value={altHumidityPct}
+                  onChange={(e) => setAltHumidityPct(Number(e.target.value))}
+                  className="mt-2 w-full accent-[#D4A373]"
+                />
+              </label>
+
+              <label>
+                <span className="font-semibold text-[#D4A373]">
+                  Wind Speed ({altWindSpeedKmh} km/h)
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={50}
+                  value={altWindSpeedKmh}
+                  onChange={(e) => setAltWindSpeedKmh(Number(e.target.value))}
+                  className="mt-2 w-full accent-[#D4A373]"
+                />
+              </label>
+
+              <label>
+                <span className="font-semibold text-[#D4A373]">
+                  Cloud Cover ({altCloudCoverPct}%)
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={altCloudCoverPct}
+                  onChange={(e) => setAltCloudCoverPct(Number(e.target.value))}
+                  className="mt-2 w-full accent-[#D4A373]"
+                />
+              </label>
+
+              <label>
+                <span className="font-semibold text-[#D4A373]">
+                  Solar Radiation ({altSolarWm2} W/m²)
+                </span>
+                <input
+                  type="range"
+                  min={100}
+                  max={1050}
+                  step={20}
+                  value={altSolarWm2}
+                  onChange={(e) => setAltSolarWm2(Number(e.target.value))}
                   className="mt-2 w-full accent-[#D4A373]"
                 />
               </label>
@@ -391,8 +528,13 @@ export const ScenarioLabPage: React.FC = () => {
                 growthProgress={timelineDay / Math.max(1, altSeries.length - 1)}
                 soilMoisturePct={altSeries[timelineDay]?.soilMoisturePct}
                 stressLevel={altSeries[timelineDay]?.waterStressIndex}
+                temperatureC={baseTemp + tempShiftC}
+                windSpeedKmh={altWindSpeedKmh}
+                cloudCoverPct={altCloudCoverPct}
+                weatherCloudy={altCloudCoverPct > 60}
                 showHotspots={false}
                 weatherRain={rainShiftPct > 15}
+                rainIntensityMm={rainShiftPct > 15 ? 8 : 0}
                 heightClass="h-72"
               />
             </section>

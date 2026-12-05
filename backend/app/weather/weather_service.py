@@ -54,6 +54,17 @@ async def _fetch_open_meteo_forecast(latitude: float, longitude: float) -> dict[
                 "wind_speed_10m",
                 "wind_direction_10m",
                 "surface_pressure",
+                "shortwave_radiation",
+            ]
+        ),
+        "hourly": ",".join(
+            [
+                "soil_temperature_0cm",
+                "soil_temperature_6cm",
+                "soil_moisture_0_to_1cm",
+                "soil_moisture_3_to_9cm",
+                "shortwave_radiation",
+                "precipitation_probability",
             ]
         ),
         "daily": ",".join(
@@ -63,25 +74,37 @@ async def _fetch_open_meteo_forecast(latitude: float, longitude: float) -> dict[
                 "temperature_2m_min",
                 "precipitation_sum",
                 "rain_sum",
+                "precipitation_probability_max",
                 "et0_fao_evapotranspiration",
                 "shortwave_radiation_sum",
                 "wind_speed_10m_max",
                 "uv_index_max",
+                "sunrise",
+                "sunset",
             ]
         ),
         "past_days": 14,
         "forecast_days": 7,
         "timezone": "auto",
     }
-    async with httpx.AsyncClient(timeout=12.0) as client:
-        resp = await client.get(f"{settings.OPEN_METEO_BASE_URL}/forecast", params=params)
-        if resp.status_code != 200:
-            raise AgroTwinError(
-                detail="Meteorological upstream provider returned an error.",
-                status_code=502,
-                code="WEATHER_PROVIDER_ERROR",
-            )
-        return resp.json()
+    try:
+        async with httpx.AsyncClient(timeout=12.0) as client:
+            resp = await client.get(f"{settings.OPEN_METEO_BASE_URL}/forecast", params=params)
+            if resp.status_code != 200:
+                raise AgroTwinError(
+                    detail="Meteorological upstream provider returned an error.",
+                    status_code=502,
+                    code="WEATHER_PROVIDER_ERROR",
+                )
+            return resp.json()
+    except AgroTwinError:
+        raise
+    except Exception as exc:
+        raise AgroTwinError(
+            detail=f"Unable to reach Open-Meteo forecast service: {exc}",
+            status_code=502,
+            code="WEATHER_PROVIDER_ERROR",
+        ) from exc
 
 
 async def fetch_historical_weather_span(
@@ -159,21 +182,109 @@ async def fetch_historical_weather_span(
     return rows
 
 
+_SOIL_VWC_PROFILES: dict[str, dict[str, float]] = {
+    "clay": {"wp": 0.22, "fc": 0.39, "sat": 0.50},
+    "loamy": {"wp": 0.15, "fc": 0.31, "sat": 0.46},
+    "sandy": {"wp": 0.08, "fc": 0.18, "sat": 0.41},
+    "unknown": {"wp": 0.15, "fc": 0.30, "sat": 0.45},
+}
+
+
+def estimate_initial_soil_moisture(
+    soil_type: str,
+    vwc_m3_m3: float | None,
+    rain_14d_mm: float,
+    et0_14d_mm: float | None = None,
+) -> dict[str, Any]:
+    """Estimate initial soil moisture (%) from Open-Meteo soil reanalysis + 14-day water balance."""
+    profile = _SOIL_VWC_PROFILES.get((soil_type or "loamy").lower(), _SOIL_VWC_PROFILES["loamy"])
+    wp, fc, sat = profile["wp"], profile["fc"], profile["sat"]
+    net_14d = float(rain_14d_mm) - float(et0_14d_mm if et0_14d_mm is not None else 45.0)
+    rain_adjust_pct = max(-14.0, min(16.0, net_14d * 0.18))
+
+    if vwc_m3_m3 is not None:
+        vwc = max(0.02, min(0.60, float(vwc_m3_m3)))
+        if vwc <= wp:
+            base_pct = max(8.0, 22.0 * (vwc / max(wp, 0.05)))
+        elif vwc <= fc:
+            base_pct = 22.0 + 50.0 * ((vwc - wp) / max(fc - wp, 0.05))
+        else:
+            base_pct = 72.0 + 25.0 * min(1.0, (vwc - fc) / max(sat - fc, 0.05))
+        estimated_pct = round(max(10.0, min(96.0, base_pct + rain_adjust_pct * 0.35)), 1)
+        method = "open_meteo_soil_and_rain_blend"
+    else:
+        estimated_pct = round(max(15.0, min(92.0, 48.0 + rain_adjust_pct)), 1)
+        method = "hydrological_rain_balance_fallback"
+
+    if estimated_pct < 35.0:
+        band = "dry"
+    elif estimated_pct > 78.0:
+        band = "saturated"
+    else:
+        band = "moist"
+
+    return {
+        "estimatedSoilMoisturePct": estimated_pct,
+        "soilMoistureBand": band,
+        "volumetricMoistureM3M3": round(float(vwc_m3_m3), 3) if vwc_m3_m3 is not None else None,
+        "soilType": soil_type or "loamy",
+        "rain14dMm": round(float(rain_14d_mm), 1),
+        "et0_14dMm": round(float(et0_14d_mm), 1) if et0_14d_mm is not None else None,
+        "estimationMethod": method,
+        "isPhysicalSensor": False,
+        "disclaimer": (
+            "Location-based estimate derived from Open-Meteo soil moisture reanalysis, "
+            "recent 14-day rainfall balance, and soil hydraulic profile (not an in-field sensor probe)."
+        ),
+    }
+
+
+def _nearest_hourly_value(
+    hourly: dict[str, Any], target_hour_prefix: str | None, *keys: str
+) -> float | None:
+    times = hourly.get("time") or []
+    idx: int | None = None
+    if target_hour_prefix and times:
+        prefix = target_hour_prefix[:13]
+        for i, ts in enumerate(times):
+            if str(ts).startswith(prefix):
+                idx = i
+                break
+    for key in keys:
+        arr = hourly.get(key) or []
+        if idx is not None and idx < len(arr) and arr[idx] is not None:
+            return float(arr[idx])
+        valid = [float(v) for v in arr if v is not None]
+        if valid:
+            return valid[-1]
+    return None
+
+
 def _normalize_weather_payload(raw: dict[str, Any], latitude: float, elevation_m: float | None) -> dict[str, Any]:
     cur = raw.get("current") or {}
+    hourly = raw.get("hourly") or {}
     daily = raw.get("daily") or {}
     dates = daily.get("time") or []
     t_max_arr = daily.get("temperature_2m_max") or []
     t_min_arr = daily.get("temperature_2m_min") or []
     rain_arr = daily.get("precipitation_sum") or []
+    precip_prob_arr = daily.get("precipitation_probability_max") or []
     et0_arr = daily.get("et0_fao_evapotranspiration") or []
     rad_arr = daily.get("shortwave_radiation_sum") or []
     wind_max_arr = daily.get("wind_speed_10m_max") or []
     code_arr = daily.get("weather_code") or []
     uv_arr = daily.get("uv_index_max") or []
+    sunrise_arr = daily.get("sunrise") or []
+    sunset_arr = daily.get("sunset") or []
 
-    today_iso = date.today().isoformat()
+    tz_name = str(raw.get("timezone") or "UTC")
+    tz_abbr = str(raw.get("timezone_abbreviation") or "UTC")
+    utc_offset_sec = int(raw.get("utc_offset_seconds") or 0)
+    cur_observed_local = str(cur.get("time") or "")
+    today_local_iso = cur_observed_local[:10] if len(cur_observed_local) >= 10 else date.today().isoformat()
+
     daily_rows: list[dict[str, Any]] = []
+    today_row: dict[str, Any] | None = None
     for idx, dt_str in enumerate(dates):
         d = date.fromisoformat(dt_str)
         tmax = float(t_max_arr[idx]) if idx < len(t_max_arr) and t_max_arr[idx] is not None else 27.0
@@ -200,47 +311,96 @@ def _normalize_weather_payload(raw: dict[str, Any], latitude: float, elevation_m
             )
         )
         wcode = int(code_arr[idx]) if idx < len(code_arr) and code_arr[idx] is not None else 0
-        daily_rows.append(
-            {
-                "date": dt_str,
-                "is_forecast": dt_str >= today_iso,
-                "weather_code": wcode,
-                "condition": WMO_CONDITION_MAP.get(wcode, "Clear"),
-                "t_max_c": round(tmax, 1),
-                "t_min_c": round(tmin, 1),
-                "precipitation_mm": round(rain, 1),
-                "et0_mm": et0_val,
-                "gdd_base10": compute_daily_gdd(tmax, tmin, 10.0, 30.0),
-                "wind_max_kmh": round(wind_10_kmh, 1),
-                "uv_index_max": float(uv_arr[idx]) if idx < len(uv_arr) and uv_arr[idx] is not None else None,
-            }
+        p_prob = (
+            float(precip_prob_arr[idx])
+            if idx < len(precip_prob_arr) and precip_prob_arr[idx] is not None
+            else None
         )
+        row = {
+            "date": dt_str,
+            "is_forecast": dt_str >= today_local_iso,
+            "weather_code": wcode,
+            "condition": WMO_CONDITION_MAP.get(wcode, "Clear"),
+            "t_max_c": round(tmax, 1),
+            "t_min_c": round(tmin, 1),
+            "precipitation_mm": round(rain, 1),
+            "precipitation_probability_max": round(p_prob, 0) if p_prob is not None else None,
+            "et0_mm": et0_val,
+            "shortwave_radiation_mj": round(rad, 2) if rad is not None else None,
+            "gdd_base10": compute_daily_gdd(tmax, tmin, 10.0, 30.0),
+            "wind_max_kmh": round(wind_10_kmh, 1),
+            "uv_index_max": float(uv_arr[idx]) if idx < len(uv_arr) and uv_arr[idx] is not None else None,
+            "sunrise": str(sunrise_arr[idx]) if idx < len(sunrise_arr) and sunrise_arr[idx] else None,
+            "sunset": str(sunset_arr[idx]) if idx < len(sunset_arr) and sunset_arr[idx] else None,
+        }
+        daily_rows.append(row)
+        if dt_str == today_local_iso:
+            today_row = row
 
     cur_code = int(cur.get("weather_code") or 0)
     wind_kmh = float(cur.get("wind_speed_10m") or 0.0)
+    solar_wm2_raw = cur.get("shortwave_radiation")
+    if solar_wm2_raw is None:
+        solar_wm2_raw = _nearest_hourly_value(hourly, cur_observed_local, "shortwave_radiation")
+    soil_temp_c = _nearest_hourly_value(
+        hourly, cur_observed_local, "soil_temperature_6cm", "soil_temperature_0cm"
+    )
+    soil_vwc = _nearest_hourly_value(
+        hourly, cur_observed_local, "soil_moisture_3_to_9cm", "soil_moisture_0_to_1cm"
+    )
+    precip_prob_cur = _nearest_hourly_value(hourly, cur_observed_local, "precipitation_probability")
+    if precip_prob_cur is None and today_row is not None:
+        precip_prob_cur = today_row.get("precipitation_probability_max")
+
+    history_days = [r for r in daily_rows if not r["is_forecast"]][-14:]
+    forecast_days = [r for r in daily_rows if r["is_forecast"]][:7]
+    rain_14d = round(sum(d["precipitation_mm"] for d in history_days), 1)
+    et0_14d = round(sum(d["et0_mm"] for d in history_days), 1)
+    soil_estimate = estimate_initial_soil_moisture("loamy", soil_vwc, rain_14d, et0_14d)
+
     current_dto = {
         "temperature": float(cur.get("temperature_2m") or 0.0),
+        "tMinC": today_row["t_min_c"] if today_row else None,
+        "tMaxC": today_row["t_max_c"] if today_row else None,
         "apparentTemperature": float(cur.get("apparent_temperature") or cur.get("temperature_2m") or 0.0),
         "humidity": float(cur.get("relative_humidity_2m") or 0.0),
         "windSpeed": round(wind_kmh, 1),
         "windDirection": float(cur.get("wind_direction_10m") or 0.0),
         "precipitation": float(cur.get("precipitation") or 0.0),
+        "precipProbabilityPct": round(float(precip_prob_cur), 0) if precip_prob_cur is not None else None,
         "cloudCover": float(cur.get("cloud_cover") or 0.0),
+        "solarRadiationWm2": round(float(solar_wm2_raw), 1) if solar_wm2_raw is not None else None,
         "surfacePressure": float(cur.get("surface_pressure") or 1013.2),
+        "et0Mm": today_row["et0_mm"] if today_row else None,
+        "soilTemperatureC": round(float(soil_temp_c), 1) if soil_temp_c is not None else None,
+        "soilMoistureEstimatePct": soil_estimate["estimatedSoilMoisturePct"],
+        "soilMoistureVolumetricM3M3": soil_estimate["volumetricMoistureM3M3"],
+        "sunrise": today_row.get("sunrise") if today_row else None,
+        "sunset": today_row.get("sunset") if today_row else None,
+        "timezone": tz_name,
+        "timezoneAbbreviation": tz_abbr,
+        "utcOffsetSeconds": utc_offset_sec,
         "weatherCode": cur_code,
         "condition": WMO_CONDITION_MAP.get(cur_code, "Clear Sky"),
-        "observedAt": cur.get("time") or datetime.now(timezone.utc).isoformat(),
+        "observedAt": cur_observed_local or datetime.now(timezone.utc).isoformat(),
+        "dataSource": "Open-Meteo",
+        "isStaleCache": False,
     }
-
-    history_days = [r for r in daily_rows if not r["is_forecast"]][-14:]
-    forecast_days = [r for r in daily_rows if r["is_forecast"]][:7]
 
     return {
         "current": current_dto,
         "history_14d": history_days,
         "forecast_7d": forecast_days,
+        "timezone": tz_name,
+        "utcOffsetSeconds": utc_offset_sec,
+        "lastUpdatedIso": datetime.now(timezone.utc).isoformat(),
+        "dataSource": "Open-Meteo",
+        "isStaleCache": False,
+        "availabilityStatus": "live",
+        "soil_moisture_init": soil_estimate,
         "summary": {
-            "rainfall_14d_mm": round(sum(d["precipitation_mm"] for d in history_days), 1),
+            "rainfall_14d_mm": rain_14d,
+            "et0_14d_mm": et0_14d,
             "rainfall_next_7d_mm": round(sum(d["precipitation_mm"] for d in forecast_days), 1),
             "et0_next_7d_mm": round(sum(d["et0_mm"] for d in forecast_days), 1),
             "gdd_14d": round(sum(d["gdd_base10"] for d in history_days), 1),
@@ -315,25 +475,48 @@ async def get_weather_bundle(
     latitude: float,
     longitude: float,
     elevation_m: float | None = None,
+    force_refresh: bool = False,
 ) -> dict[str, Any]:
     lat_r = round(latitude, 2)
     lon_r = round(longitude, 2)
     now = datetime.now(timezone.utc)
 
-    cached = await db.scalar(
-        select(WeatherCache)
-        .where(
-            WeatherCache.lat_rounded == lat_r,
-            WeatherCache.lon_rounded == lon_r,
-            WeatherCache.data_type == "bundle",
-            WeatherCache.expires_at > now,
+    if not force_refresh:
+        cached = await db.scalar(
+            select(WeatherCache)
+            .where(
+                WeatherCache.lat_rounded == lat_r,
+                WeatherCache.lon_rounded == lon_r,
+                WeatherCache.data_type == "bundle",
+                WeatherCache.expires_at > now,
+            )
+            .order_by(desc(WeatherCache.created_at))
         )
-        .order_by(desc(WeatherCache.created_at))
-    )
-    if cached:
-        return cached.payload_json
+        if cached and isinstance(cached.payload_json, dict) and "availabilityStatus" in cached.payload_json:
+            return cached.payload_json
 
-    raw = await _fetch_open_meteo_forecast(latitude, longitude)
+    try:
+        raw = await _fetch_open_meteo_forecast(latitude, longitude)
+    except AgroTwinError:
+        stale = await db.scalar(
+            select(WeatherCache)
+            .where(
+                WeatherCache.lat_rounded == lat_r,
+                WeatherCache.lon_rounded == lon_r,
+                WeatherCache.data_type == "bundle",
+            )
+            .order_by(desc(WeatherCache.created_at))
+        )
+        if stale and isinstance(stale.payload_json, dict):
+            fallback = dict(stale.payload_json)
+            fallback["isStaleCache"] = True
+            fallback["availabilityStatus"] = "cached_fallback"
+            fallback["cacheTimestamp"] = stale.created_at.isoformat() if stale.created_at else now.isoformat()
+            if isinstance(fallback.get("current"), dict):
+                fallback["current"] = {**fallback["current"], "isStaleCache": True}
+            return fallback
+        raise
+
     normalized = _normalize_weather_payload(raw, latitude, elevation_m)
     normalized["alerts"] = generate_weather_alerts_from_forecast(normalized)
     normalized["coordinates"] = {"latitude": latitude, "longitude": longitude}

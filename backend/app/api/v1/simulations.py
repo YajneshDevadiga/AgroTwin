@@ -5,7 +5,7 @@ from datetime import date, timedelta
 from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import asc, desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,7 +20,7 @@ from app.tasks.simulation_tasks import (
     celery_run_crop_simulation,
     run_simulation_inline_async,
 )
-from app.weather.weather_service import fetch_historical_weather_span
+from app.weather.weather_service import fetch_historical_weather_span, get_weather_bundle
 
 router = APIRouter(tags=["Crop Simulations"])
 
@@ -28,6 +28,8 @@ router = APIRouter(tags=["Crop Simulations"])
 class SimulationTriggerRequest(BaseModel):
     farm_id: uuid.UUID
     run_async: bool = False
+    water_supply_mm: float | None = Field(default=None, ge=0.0, le=5000.0)
+    persist_water_supply: bool = True
 
 
 def _serialize_simulation(sim: CropSimulation) -> dict[str, Any]:
@@ -69,12 +71,34 @@ async def _launch_simulation(
     overrides: dict[str, Any] | None = None,
 ) -> CropSimulation:
     farm = await get_owned_farm(db, farm_id, user_id)
+    if overrides and overrides.get("water_supply_mm") is not None and overrides.get("persist_water_supply", True):
+        farm.water_supply_mm = float(overrides["water_supply_mm"])
+        await db.commit()
+        await db.refresh(farm)
+
     observed = await fetch_historical_weather_span(
         farm.latitude,
         farm.longitude,
         farm.sowing_date,
         min(date.today() - timedelta(days=2), farm.sowing_date + timedelta(days=145)),
     )
+    by_date: dict[str, dict[str, Any]] = {row["date"]: row for row in observed if row.get("date")}
+    try:
+        bundle = await get_weather_bundle(db, farm.latitude, farm.longitude, farm.elevation_m)
+        for day_item in (bundle.get("history_14d") or []) + (bundle.get("forecast_7d") or []):
+            dt_str = day_item.get("date")
+            if dt_str and dt_str not in by_date:
+                by_date[dt_str] = {
+                    "date": dt_str,
+                    "t_max_c": day_item.get("t_max_c", 28.0),
+                    "t_min_c": day_item.get("t_min_c", 18.0),
+                    "rain_mm": day_item.get("precipitation_mm", 0.0),
+                    "et0_mm": day_item.get("et0_mm", 3.5),
+                    "gdd_base10": day_item.get("gdd_base10", 10.0),
+                }
+    except Exception:
+        pass
+    merged_weather = [by_date[k] for k in sorted(by_date.keys())]
 
     sim = CropSimulation(
         farm_id=farm.id,
@@ -88,16 +112,16 @@ async def _launch_simulation(
     await db.refresh(sim)
 
     if prefer_async and _celery_broker_reachable():
-        async_res = celery_run_crop_simulation.delay(str(sim.id), observed, overrides)
+        async_res = celery_run_crop_simulation.delay(str(sim.id), merged_weather, overrides)
         sim.celery_task_id = async_res.id
         await db.commit()
         return sim
 
     if prefer_async and background_tasks is not None:
-        background_tasks.add_task(run_simulation_inline_async, str(sim.id), observed, overrides)
+        background_tasks.add_task(run_simulation_inline_async, str(sim.id), merged_weather, overrides)
         return sim
 
-    await run_simulation_inline_async(str(sim.id), observed, overrides)
+    await run_simulation_inline_async(str(sim.id), merged_weather, overrides)
     await db.refresh(sim)
     return sim
 
@@ -109,8 +133,21 @@ async def create_simulation(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
+    overrides = (
+        {
+            "water_supply_mm": payload.water_supply_mm,
+            "persist_water_supply": payload.persist_water_supply,
+        }
+        if payload.water_supply_mm is not None
+        else None
+    )
     sim = await _launch_simulation(
-        db, payload.farm_id, current_user.id, background_tasks=background_tasks, prefer_async=payload.run_async
+        db,
+        payload.farm_id,
+        current_user.id,
+        background_tasks=background_tasks,
+        prefer_async=payload.run_async,
+        overrides=overrides,
     )
     return _serialize_simulation(sim)
 
@@ -122,7 +159,17 @@ async def run_simulation_compat(
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     """Compatibility synchronous simulation endpoint for frontend simulationService.run."""
-    sim = await _launch_simulation(db, payload.farm_id, current_user.id, prefer_async=False)
+    overrides = (
+        {
+            "water_supply_mm": payload.water_supply_mm,
+            "persist_water_supply": payload.persist_water_supply,
+        }
+        if payload.water_supply_mm is not None
+        else None
+    )
+    sim = await _launch_simulation(
+        db, payload.farm_id, current_user.id, prefer_async=False, overrides=overrides
+    )
     states = (
         await db.scalars(
             select(SimulationDailyState)
@@ -133,6 +180,11 @@ async def run_simulation_compat(
     data = _serialize_simulation(sim)
     last_state = states[-1] if states else None
     summary = sim.summary_json or {}
+    hydro_by_day = {
+        int(item["day_index"]): item
+        for item in (summary.get("daily_hydrology") or [])
+        if isinstance(item, dict) and "day_index" in item
+    }
     harvest_date = (
         states[-1].sim_date.isoformat() if states else (date.today() + timedelta(days=90)).isoformat()
     )
@@ -149,10 +201,18 @@ async def run_simulation_compat(
             ),
             "evapotranspirationMmDay": last_state.etc_mm if last_state else 3.5,
             "waterStressIndex": last_state.water_stress_idx if last_state else 0.0,
-            "irrigationDemandMm": max(
-                round(summary.get("total_etc_mm", 450.0) - summary.get("total_rain_mm", 150.0), 1),
-                0.0,
+            "irrigationDemandMm": summary.get(
+                "recommended_irrigation_mm",
+                max(
+                    round(summary.get("total_etc_mm", 450.0) - summary.get("total_rain_mm", 150.0), 1),
+                    0.0,
+                ),
             ),
+            "recommendedIrrigationMm": summary.get("recommended_irrigation_mm", 0.0),
+            "waterSupplyMm": summary.get("water_supply_mm", 0.0),
+            "totalDrainageMm": summary.get("total_drainage_mm", 0.0),
+            "totalRunoffMm": summary.get("total_runoff_mm", 0.0),
+            "waterProductivityKgM3": summary.get("water_productivity_kg_m3", 0.0),
             "estimatedHarvestDate": harvest_date,
             "simulatedYieldKgPerHa": round(summary.get("estimated_yield_t_ha", 0.0) * 1000.0, 1),
             "isDemonstration": False,
@@ -172,13 +232,22 @@ async def run_simulation_compat(
             "plantHeightM": s.plant_height_m,
             "rootDepthM": s.root_depth_m,
             "soilMoisturePct": s.soil_moisture_root_pct,
+            "soilMoistureTopPct": s.soil_moisture_top_pct,
             "pondedDepthMm": s.ponded_depth_mm,
             "et0Mm": s.et0_mm,
             "etcMm": s.etc_mm,
             "irrigationMm": s.irrigation_mm,
             "rainMm": s.rain_mm,
             "waterStressIdx": s.water_stress_idx,
+            "tempStressIdx": s.temp_stress_idx,
             "biomassTHa": s.biomass_t_ha,
+            "runoffMm": hydro_by_day.get(s.day_index, {}).get("runoff_mm", 0.0),
+            "infiltrationMm": hydro_by_day.get(s.day_index, {}).get("infiltration_mm", 0.0),
+            "drainageMm": hydro_by_day.get(s.day_index, {}).get("drainage_mm", 0.0),
+            "soilTempC": hydro_by_day.get(s.day_index, {}).get("soil_temp_c"),
+            "tMaxC": hydro_by_day.get(s.day_index, {}).get("t_max_c"),
+            "tMinC": hydro_by_day.get(s.day_index, {}).get("t_min_c"),
+            "availableWaterMm": hydro_by_day.get(s.day_index, {}).get("available_water_mm"),
         }
         for s in states
     ]

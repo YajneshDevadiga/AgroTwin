@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
@@ -21,7 +21,11 @@ import { DashboardTopNav } from '@/components/navigation/DashboardTopNav';
 import { FloatingVerticalToolbar } from '@/components/navigation/FloatingVerticalToolbar';
 import { GlobalLocationPicker } from '@/components/forms/GlobalLocationPicker';
 import { DashboardFarmScene } from '@/components/three/DashboardFarmScene';
-import { describeWmoCode, useOpenMeteo } from '@/hooks/useOpenMeteo';
+import {
+  describeWmoCode,
+  estimateSoilMoistureFromOpenMeteo,
+  useOpenMeteo,
+} from '@/hooks/useOpenMeteo';
 import { farmService } from '@/services/api';
 import { DEFAULT_DEMO_FARM, useAppStore } from '@/stores/useAppStore';
 import type {
@@ -148,7 +152,7 @@ export const FarmInputsPage: React.FC = () => {
   const [initialSoilMoisture, setInitialSoilMoisture] = useState<InitialMoistureState>(
     seed.initialSoilMoisture ?? 'moist',
   );
-  const [moisturePctUnknown, setMoisturePctUnknown] = useState(false);
+  const [useMeasuredMoistureOverride, setUseMeasuredMoistureOverride] = useState(false);
   const [initialMoisturePct, setInitialMoisturePct] = useState(
     String(seed.initialSoilMoisturePct ?? 58),
   );
@@ -227,6 +231,33 @@ export const FarmInputsPage: React.FC = () => {
       ),
     [cropType, location.latitude, weatherQuery.data?.current.temperatureC],
   );
+
+  const autoSoilEstimate = useMemo(() => {
+    const past14 = weatherQuery.data?.historicalPast14Days ?? [];
+    const rain14d = past14.reduce((s, d) => s + d.precipitationMm, 0);
+    const et014d = past14.reduce((s, d) => s + d.et0Mm, 0);
+    return estimateSoilMoistureFromOpenMeteo(
+      soilType,
+      weatherQuery.data?.current?.soilMoistureVolumetricM3M3 ?? null,
+      rain14d,
+      et014d > 0 ? et014d : 45,
+    );
+  }, [
+    soilType,
+    weatherQuery.data?.current?.soilMoistureVolumetricM3M3,
+    weatherQuery.data?.historicalPast14Days,
+  ]);
+
+  useEffect(() => {
+    if (!useMeasuredMoistureOverride) {
+      setInitialSoilMoisture(autoSoilEstimate.soilMoistureBand);
+      setInitialMoisturePct(String(autoSoilEstimate.estimatedSoilMoisturePct));
+    }
+  }, [
+    useMeasuredMoistureOverride,
+    autoSoilEstimate.soilMoistureBand,
+    autoSoilEstimate.estimatedSoilMoisturePct,
+  ]);
 
   const handleSvgClick = (e: React.MouseEvent<SVGSVGElement>) => {
     if (landShape !== 'irregular') return;
@@ -309,7 +340,7 @@ export const FarmInputsPage: React.FC = () => {
     waterSupplyMm: waterSupplyUnknown ? null : Number(waterSupplyMm) || 30,
     irrigationFrequency,
     initialSoilMoisture,
-    initialSoilMoisturePct: moisturePctUnknown ? null : Number(initialMoisturePct) || 55,
+    initialSoilMoisturePct: Number(initialMoisturePct) || autoSoilEstimate.estimatedSoilMoisturePct,
     fertilizerApplication: fertilizerApp,
     optionalFertilizer: optionalFertilizer.trim() || undefined,
     scientificParams: sciParams,
@@ -351,7 +382,6 @@ export const FarmInputsPage: React.FC = () => {
     irrigationFrequency,
     initialSoilMoisture,
     initialMoisturePct,
-    moisturePctUnknown,
     fertilizerApp,
     optionalFertilizer,
     sciParams,
@@ -790,51 +820,52 @@ export const FarmInputsPage: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Input 10: Initial Soil Moisture */}
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <div>
-                      <span className="text-xs font-semibold text-[#FEFAE0]/85">
-                        10. Initial Soil Moisture Condition
-                      </span>
-                      <div className="mt-2 grid grid-cols-2 gap-2">
-                        {(['dry', 'moist', 'saturated', 'unknown'] as InitialMoistureState[]).map((m) => (
-                          <button
-                            key={m}
-                            type="button"
-                            onClick={() => {
-                              setInitialSoilMoisture(m);
-                              if (m === 'unknown') setMoisturePctUnknown(true);
-                              else {
-                                setMoisturePctUnknown(false);
-                                setInitialMoisturePct(m === 'dry' ? '22' : m === 'moist' ? '58' : '88');
-                              }
-                            }}
-                            className={`rounded-xl border py-2 text-xs font-semibold capitalize cursor-pointer ${
-                              initialSoilMoisture === m
-                                ? 'border-[#D4A373] bg-[#2F7A57] text-[#FEFAE0]'
-                                : 'border-[#FEFAE0]/15 bg-[#17201D]/82 text-[#FEFAE0]/80'
-                            }`}
-                          >
-                            {m}
-                          </button>
-                        ))}
+                  {/* Input 10: Automatic Location-Based Soil Moisture Estimate */}
+                  <div className="rounded-2xl border border-[#2F7A57]/40 bg-[#15211D]/85 p-4 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="text-xs font-semibold text-[#FEFAE0]">
+                          10. Initial Soil Moisture (Automatic Location-Based Estimate)
+                        </span>
+                        <p className="mt-0.5 text-[11px] text-[#9EB8AA]">
+                          {autoSoilEstimate.disclaimer}
+                        </p>
                       </div>
+                      <span className="rounded-full border border-[#52B788]/40 bg-[#1B3A2C] px-3 py-1 text-xs font-bold text-[#74C69D]">
+                        {useMeasuredMoistureOverride
+                          ? `Measured Probe: ${initialMoisturePct}%`
+                          : `Est. ${autoSoilEstimate.estimatedSoilMoisturePct}% (${autoSoilEstimate.soilMoistureBand.toUpperCase()})`}
+                      </span>
                     </div>
 
-                    <label className="block">
-                      <span className="text-xs font-semibold text-[#FEFAE0]/85">
-                        Estimated Initial Moisture (%)
-                      </span>
-                      <input
-                        type="number"
-                        min="5"
-                        max="100"
-                        disabled={moisturePctUnknown}
-                        value={initialMoisturePct}
-                        onChange={(e) => setInitialMoisturePct(e.target.value)}
-                        className="mt-2 w-full rounded-xl border border-[#FEFAE0]/20 bg-[#151D1A]/90 px-4 py-2.5 text-sm text-[#FEFAE0] disabled:opacity-45"
-                      />
-                    </label>
+                    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 text-[11px]">
+                      <div className="rounded-xl border border-[#FEFAE0]/10 bg-[#0F1413]/75 px-3 py-2">
+                        <span className="text-[#9EB8AA]">Moisture Condition</span>
+                        <p className="mt-0.5 font-semibold capitalize text-[#FEFAE0]">
+                          {initialSoilMoisture}
+                        </p>
+                      </div>
+                      <div className="rounded-xl border border-[#FEFAE0]/10 bg-[#0F1413]/75 px-3 py-2">
+                        <span className="text-[#9EB8AA]">Open-Meteo VWC</span>
+                        <p className="mt-0.5 font-semibold text-[#FEFAE0]">
+                          {autoSoilEstimate.volumetricMoistureM3M3 !== null
+                            ? `${autoSoilEstimate.volumetricMoistureM3M3} m³/m³`
+                            : 'Rain Balance Est.'}
+                        </p>
+                      </div>
+                      <div className="rounded-xl border border-[#FEFAE0]/10 bg-[#0F1413]/75 px-3 py-2">
+                        <span className="text-[#9EB8AA]">14d Rain / ET₀</span>
+                        <p className="mt-0.5 font-semibold text-[#FEFAE0]">
+                          {autoSoilEstimate.rain14dMm} / {autoSoilEstimate.et0_14dMm} mm
+                        </p>
+                      </div>
+                      <div className="rounded-xl border border-[#FEFAE0]/10 bg-[#0F1413]/75 px-3 py-2">
+                        <span className="text-[#9EB8AA]">Measurement Type</span>
+                        <p className="mt-0.5 font-semibold text-[#D4A373]">
+                          {useMeasuredMoistureOverride ? 'Physical Override' : 'Model Estimate'}
+                        </p>
+                      </div>
+                    </div>
                   </div>
 
                   {/* Input 11: Fertilizer Application */}
@@ -1002,6 +1033,36 @@ export const FarmInputsPage: React.FC = () => {
                             <option value="poor">Poor / Ponding</option>
                           </select>
                         </label>
+                        <div className="col-span-2 sm:col-span-3 rounded-xl border border-[#FEFAE0]/10 bg-[#0F1413]/70 p-2.5 flex flex-wrap items-center justify-between gap-2">
+                          <label className="flex items-center gap-2 text-[11px] text-[#FEFAE0]/85 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={useMeasuredMoistureOverride}
+                              onChange={(e) => setUseMeasuredMoistureOverride(e.target.checked)}
+                              className="accent-[#D4A373]"
+                            />
+                            Optional physical measured soil moisture (%)
+                          </label>
+                          {useMeasuredMoistureOverride && (
+                            <input
+                              type="number"
+                              min="5"
+                              max="100"
+                              value={initialMoisturePct}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setInitialMoisturePct(val);
+                                const num = Number(val);
+                                if (Number.isFinite(num)) {
+                                  setInitialSoilMoisture(
+                                    num < 35 ? 'dry' : num > 78 ? 'saturated' : 'moist',
+                                  );
+                                }
+                              }}
+                              className="w-28 rounded-lg border border-[#D4A373]/50 bg-[#0F1413] px-2.5 py-1 text-xs text-[#FEFAE0]"
+                            />
+                          )}
+                        </div>
                       </div>
                     )}
                   </div>
@@ -1199,7 +1260,7 @@ export const FarmInputsPage: React.FC = () => {
                       : undefined
                   }
                   polygon={landShape === 'irregular' ? polygonPts : undefined}
-                  soilMoisturePct={moisturePctUnknown ? 50 : Number(initialMoisturePct) || 55}
+                  soilMoisturePct={Number(initialMoisturePct) || autoSoilEstimate.estimatedSoilMoisturePct}
                   growthProgress={0.86}
                   weatherRain={(weatherQuery.data?.current.precipitationMm ?? 0) > 0.2}
                   windSpeedKmh={weatherQuery.data?.current.windSpeedKmh ?? 10}

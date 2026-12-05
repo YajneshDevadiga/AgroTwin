@@ -202,6 +202,15 @@ export function hasSelfIntersectingPolygon(pts: Array<{ x: number; y: number }>)
   return false;
 }
 
+export interface DailyWeatherLookupItem {
+  date: string;
+  tempMaxC: number;
+  tempMinC: number;
+  precipitationMm: number;
+  et0Mm: number;
+  source?: 'observed' | 'forecast' | 'historical_archive';
+}
+
 export interface DailyWaterSimulationPoint {
   day: number;
   date: string;
@@ -214,11 +223,17 @@ export interface DailyWaterSimulationPoint {
   rainMm: number;
   irrigationMm: number;
   drainageMm: number;
+  runoffMm: number;
+  infiltrationMm: number;
   waterStressIndex: number; // 0 (none) -> 1 (severe)
+  tempStressIndex: number; // 0 (none) -> 1 (severe)
   gddCumulative: number;
   daysToHarvest: number;
   estimatedHarvestDate: string;
   totalCycleDays: number;
+  tMaxC: number;
+  tMinC: number;
+  weatherSource: 'open_meteo_observed' | 'open_meteo_forecast' | 'seasonal_expectation';
 }
 
 export interface EnvironmentalOverrides {
@@ -238,7 +253,8 @@ export interface EnvironmentalOverrides {
 
 /**
  * Transparent FAO-style root-zone water balance & GDD simulation series (from sowing to harvest)
- * used for clearly labeled interactive demonstration until connected to FastAPI AquaCrop.
+ * driven by farm location Open-Meteo observed + forecast data where available, and seasonal
+ * climate expectations beyond the 7-day forecast horizon.
  */
 export function runDailyWaterBalanceModel(
   farm: FarmProfile,
@@ -246,6 +262,7 @@ export function runDailyWaterBalanceModel(
   baseDailyTempC = 25,
   baseDailyRainMm = 2.5,
   baseDailyEt0Mm = 4.2,
+  dailyWeatherByDate?: Record<string, DailyWeatherLookupItem>,
 ): DailyWaterSimulationPoint[] {
   const variety =
     CROP_VARIETIES[farm.cropType].find((v) => v.label === farm.cropVariety) ??
@@ -282,11 +299,16 @@ export function runDailyWaterBalanceModel(
   for (let d = 0; d <= maxDays; d++) {
     const dt = new Date(sown);
     dt.setDate(dt.getDate() + d);
-    const dailyT = baseDailyTempC + overrides.tempOffsetC + Math.sin(d * 0.25) * 1.4;
-    const gdd = Math.max(1.5, dailyT - variety.baseTempC);
+    const isoDate = dt.toISOString().slice(0, 10);
+    const matched = dailyWeatherByDate?.[isoDate];
+
+    const tMaxC = matched ? matched.tempMaxC + overrides.tempOffsetC : baseDailyTempC + 4.5 + overrides.tempOffsetC + Math.sin(d * 0.25) * 1.4;
+    const tMinC = matched ? matched.tempMinC + overrides.tempOffsetC : baseDailyTempC - 4.5 + overrides.tempOffsetC + Math.sin(d * 0.25) * 1.1;
+    const dailyT = (tMaxC + tMinC) * 0.5;
+    const gdd = Math.max(0.5, dailyT - variety.baseTempC);
     if (d > 0) gddSum += gdd;
 
-    const frac = Math.min(1, Math.max(d / maxDays * 0.35, gddSum / gddTarget));
+    const frac = Math.min(1, Math.max((d / maxDays) * 0.35, gddSum / gddTarget));
 
     const stage =
       frac < 0.08
@@ -304,7 +326,10 @@ export function runDailyWaterBalanceModel(
                   : 'Harvest';
 
     const canopyPct = Math.round(
-      Math.min(96, Math.max(2, Math.sin(Math.min(1, frac * 1.25) * (Math.PI / 2)) * 95 * (1 - overrides.fertilityStressPct / 200))),
+      Math.min(
+        96,
+        Math.max(2, Math.sin(Math.min(1, frac * 1.25) * (Math.PI / 2)) * 95 * (1 - overrides.fertilityStressPct / 200)),
+      ),
     );
     const rootDepthCm = Math.round(
       Math.min(variety.maxRootDepthCm, 8 + frac * (variety.maxRootDepthCm - 8)),
@@ -312,23 +337,32 @@ export function runDailyWaterBalanceModel(
 
     const rainMm = Math.max(
       0,
-      Number(((baseDailyRainMm + (d % 5 === 0 ? 4.2 : 0.4)) * overrides.rainMultiplier).toFixed(1)),
+      Number(
+        (
+          (matched ? matched.precipitationMm : baseDailyRainMm + (d % 5 === 0 ? 4.2 : 0.4)) *
+          overrides.rainMultiplier
+        ).toFixed(1),
+      ),
     );
 
     const isRainfed = farm.irrigationMethod === 'rainfed' || overrides.irrigationFrequency === 'rainfed_only';
     const irrigationMm =
       !isRainfed && d > 0 && d % freqInterval === 0 ? overrides.waterSupplyMm : 0;
 
+    // Runoff & infiltration (curve-number simplified)
+    const runoffMm = rainMm > 24 ? Number(((rainMm - 24) * 0.38).toFixed(1)) : 0;
+    const infiltrationMm = Number((Math.max(0, rainMm - runoffMm) + irrigationMm).toFixed(1));
+
     // Crop coefficient Kc varies by crop & stage
     const kc =
       farm.cropType === 'rice'
         ? frac < 0.2 ? 1.05 : frac < 0.8 ? 1.2 : 0.9
         : frac < 0.2 ? 0.45 : frac < 0.78 ? 1.15 : 0.55;
-    const etMm = Number(Math.max(1.2, baseDailyEt0Mm * kc * (0.4 + 0.6 * (canopyPct / 100))).toFixed(2));
+    const dayEt0 = matched ? matched.et0Mm : baseDailyEt0Mm;
+    const etMm = Number(Math.max(1.0, dayEt0 * kc * (0.4 + 0.6 * (canopyPct / 100))).toFixed(2));
 
     const rootZoneMm = Math.max(150, rootDepthCm * 8);
-    const waterIn = rainMm + irrigationMm;
-    const deltaPct = ((waterIn - etMm) / rootZoneMm) * 100;
+    const deltaPct = ((infiltrationMm - etMm) / rootZoneMm) * 100;
     moisturePct = moisturePct + deltaPct;
 
     let drainageMm = 0;
@@ -336,7 +370,7 @@ export function runDailyWaterBalanceModel(
       overrides.drainageRate === 'well' ? 0.65 : overrides.drainageRate === 'moderate' ? 0.4 : 0.15;
     if (moisturePct > fc) {
       const excess = moisturePct - fc;
-      drainageMm = Number(((excess * rootZoneMm) / 100 * drainScale).toFixed(1));
+      drainageMm = Number((((excess * rootZoneMm) / 100) * drainScale).toFixed(1));
       moisturePct -= excess * drainScale;
     }
     moisturePct = Math.max(wp * 0.65, Math.min(sat, moisturePct));
@@ -349,11 +383,32 @@ export function runDailyWaterBalanceModel(
       stress = Math.min(0.85, (moisturePct - (sat - 4)) / 6);
     }
 
-    biomass += Math.max(0, (canopyPct / 100) * 115 * (1 - stress * 0.65) * (1 - overrides.fertilityStressPct / 150));
+    const heatThreshold = farm.cropType === 'wheat' ? 32 : farm.cropType === 'rice' ? 36 : 35;
+    let tempStress = 0;
+    if (tMaxC > heatThreshold) {
+      tempStress = Math.min(0.75, (tMaxC - heatThreshold) / 8);
+    } else if (tMinC < variety.baseTempC) {
+      tempStress = Math.min(0.7, (variety.baseTempC - tMinC) / 7);
+    }
+
+    biomass += Math.max(
+      0,
+      (canopyPct / 100) *
+        115 *
+        (1 - stress * 0.65) *
+        (1 - tempStress * 0.4) *
+        (1 - overrides.fertilityStressPct / 150),
+    );
+
+    const weatherSource: DailyWaterSimulationPoint['weatherSource'] = matched
+      ? matched.source === 'forecast'
+        ? 'open_meteo_forecast'
+        : 'open_meteo_observed'
+      : 'seasonal_expectation';
 
     points.push({
       day: d,
-      date: dt.toISOString().slice(0, 10),
+      date: isoDate,
       stage,
       canopyPct,
       rootDepthCm,
@@ -363,11 +418,17 @@ export function runDailyWaterBalanceModel(
       rainMm,
       irrigationMm,
       drainageMm,
+      runoffMm,
+      infiltrationMm,
       waterStressIndex: Number(stress.toFixed(2)),
+      tempStressIndex: Number(tempStress.toFixed(2)),
       gddCumulative: Math.round(gddSum),
       daysToHarvest: 0,
       estimatedHarvestDate: '',
       totalCycleDays: 0,
+      tMaxC: Number(tMaxC.toFixed(1)),
+      tMinC: Number(tMinC.toFixed(1)),
+      weatherSource,
     });
 
     if (d >= minDays && gddSum >= gddTarget) {
@@ -385,6 +446,40 @@ export function runDailyWaterBalanceModel(
   }
 
   return points;
+}
+
+export function computeRecommendedIrrigationPerEventMm(
+  farm: FarmProfile,
+  series: DailyWaterSimulationPoint[],
+): number {
+  if (farm.irrigationMethod === 'rainfed' || farm.irrigationFrequency === 'rainfed_only') {
+    return 0;
+  }
+  const totalEt = series.reduce((s, p) => s + p.etMm, 0);
+  const effRain = series.reduce((s, p) => s + Math.max(0, p.rainMm - p.runoffMm) * 0.85, 0);
+  const eff =
+    farm.irrigationMethod === 'drip'
+      ? 0.9
+      : farm.irrigationMethod === 'sprinkler'
+        ? 0.78
+        : farm.irrigationMethod === 'alternate_wetting_drying'
+          ? 0.75
+          : farm.irrigationMethod === 'furrow'
+            ? 0.65
+            : 0.55;
+  const netSeasonalNeed = Math.max(0, (totalEt - effRain) / eff);
+  const intervalDays =
+    farm.irrigationFrequency === 'daily'
+      ? 1
+      : farm.irrigationFrequency === 'every_3_days'
+        ? 3
+        : farm.irrigationFrequency === 'weekly'
+          ? 7
+          : farm.irrigationFrequency === 'biweekly'
+            ? 14
+            : 6;
+  const events = Math.max(1, Math.floor(Math.max(1, series.length - 1) / intervalDays));
+  return Math.round(Math.min(180, Math.max(5, netSeasonalNeed / events)));
 }
 
 export function irrigationVolumeLiters(mm: number, hectares: number): number {

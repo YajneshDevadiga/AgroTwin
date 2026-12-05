@@ -12,6 +12,7 @@ from app.database.session import get_db
 from app.models.user import User
 from app.services.farm_service import get_owned_farm
 from app.weather.weather_service import (
+    estimate_initial_soil_moisture,
     fetch_historical_weather_span,
     get_weather_bundle,
     sync_farm_weather_alerts,
@@ -24,10 +25,39 @@ router = APIRouter(prefix="/weather", tags=["Weather Intelligence"])
 async def get_weather_compat(
     lat: float = Query(..., ge=-90.0, le=90.0),
     lon: float = Query(..., ge=-180.0, le=180.0),
+    refresh: bool = Query(default=False),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     """Compatibility endpoint matching frontend weatherService.getForLocation."""
-    return await get_weather_bundle(db, lat, lon)
+    return await get_weather_bundle(db, lat, lon, force_refresh=refresh)
+
+
+@router.get("/soil-init")
+async def get_estimated_initial_soil_moisture(
+    lat: float = Query(..., ge=-90.0, le=90.0),
+    lon: float = Query(..., ge=-180.0, le=180.0),
+    soil_type: str = Query(default="loamy"),
+    refresh: bool = Query(default=False),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Estimate initial soil moisture automatically from Open-Meteo soil reanalysis + rainfall."""
+    bundle = await get_weather_bundle(db, lat, lon, force_refresh=refresh)
+    cur = bundle.get("current") or {}
+    summary = bundle.get("summary") or {}
+    estimate = estimate_initial_soil_moisture(
+        soil_type=soil_type,
+        vwc_m3_m3=cur.get("soilMoistureVolumetricM3M3"),
+        rain_14d_mm=float(summary.get("rainfall_14d_mm") or 0.0),
+        et0_14d_mm=summary.get("et0_14d_mm"),
+    )
+    return {
+        "coordinates": bundle.get("coordinates"),
+        "timezone": bundle.get("timezone"),
+        "availabilityStatus": bundle.get("availabilityStatus"),
+        "isStaleCache": bundle.get("isStaleCache", False),
+        "lastUpdatedIso": bundle.get("lastUpdatedIso"),
+        **estimate,
+    }
 
 
 @router.get("/current")

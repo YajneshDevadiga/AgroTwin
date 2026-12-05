@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 64" fill="none">
+  <path d="M32 4L56 18V46L32 60" stroke="#D4A373" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M32 6L10 19V45L32 58V6Z" fill="#588157" />
+  <path d="M32 52C24 44 19 35 19 23" stroke="#FEFAE0" stroke-width="2.2" stroke-linecap="round" />
+  <path d="M14 33L32 24M14 41L32 32" stroke="#FEFAE0" stroke-width="1.6" stroke-linecap="round" />
+  <path d="M32 14L49 23.5V40.5L32 50" stroke="#D4A373" stroke-width="1.8" stroke-linejoin="round" />
+  <circle cx="32" cy="6" r="2.8" fill="#D4A373" />
+  <circle cx="56" cy="18" r="2.4" fill="#D4A373" />
+  <text x="72" y="42" font-family="Manrope, Arial, sans-serif" font-size="32" font-weight="800" fill="#FEFAE0">Agro<tspan fill="#D4A373">Twin</tspan></text>
+</svg>

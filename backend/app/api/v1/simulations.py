@@ -1,0 +1,271 @@
+"""Crop Simulation lifecycle API endpoints (async Celery queueing + timeline + compat run)."""
+
+import uuid
+from datetime import date, timedelta
+from typing import Any
+
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, status
+from pydantic import BaseModel
+from sqlalchemy import asc, desc, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import get_current_user
+from app.core.exceptions import AgroTwinError
+from app.database.session import get_db
+from app.models.simulation import CropSimulation, SimulationDailyState
+from app.models.user import User
+from app.services.farm_service import get_owned_farm
+from app.tasks.celery_app import CELERY_AVAILABLE
+from app.tasks.simulation_tasks import (
+    celery_run_crop_simulation,
+    run_simulation_inline_async,
+)
+from app.weather.weather_service import fetch_historical_weather_span
+
+router = APIRouter(tags=["Crop Simulations"])
+
+
+class SimulationTriggerRequest(BaseModel):
+    farm_id: uuid.UUID
+    run_async: bool = False
+
+
+def _serialize_simulation(sim: CropSimulation) -> dict[str, Any]:
+    return {
+        "id": str(sim.id),
+        "farm_id": str(sim.farm_id),
+        "engine": sim.engine,
+        "status": sim.status,
+        "progress_pct": sim.progress_pct,
+        "growth_stage_current": sim.growth_stage_current,
+        "days_after_sowing": sim.days_after_sowing,
+        "summary": sim.summary_json,
+        "scene_state": sim.scene_state_json,
+        "error_message": sim.error_message,
+        "created_at": sim.created_at,
+        "completed_at": sim.completed_at,
+    }
+
+
+def _celery_broker_reachable() -> bool:
+    if not CELERY_AVAILABLE:
+        return False
+    try:
+        import redis
+        from app.config.settings import get_settings
+
+        client = redis.from_url(get_settings().CELERY_BROKER_URL, socket_connect_timeout=0.4)
+        return bool(client.ping())
+    except Exception:
+        return False
+
+
+async def _launch_simulation(
+    db: AsyncSession,
+    farm_id: uuid.UUID,
+    user_id: uuid.UUID,
+    background_tasks: BackgroundTasks | None = None,
+    prefer_async: bool = False,
+    overrides: dict[str, Any] | None = None,
+) -> CropSimulation:
+    farm = await get_owned_farm(db, farm_id, user_id)
+    observed = await fetch_historical_weather_span(
+        farm.latitude,
+        farm.longitude,
+        farm.sowing_date,
+        min(date.today() - timedelta(days=2), farm.sowing_date + timedelta(days=145)),
+    )
+
+    sim = CropSimulation(
+        farm_id=farm.id,
+        user_id=user_id,
+        engine="aquacrop_ospy",
+        status="queued",
+        progress_pct=0,
+    )
+    db.add(sim)
+    await db.commit()
+    await db.refresh(sim)
+
+    if prefer_async and _celery_broker_reachable():
+        async_res = celery_run_crop_simulation.delay(str(sim.id), observed, overrides)
+        sim.celery_task_id = async_res.id
+        await db.commit()
+        return sim
+
+    if prefer_async and background_tasks is not None:
+        background_tasks.add_task(run_simulation_inline_async, str(sim.id), observed, overrides)
+        return sim
+
+    await run_simulation_inline_async(str(sim.id), observed, overrides)
+    await db.refresh(sim)
+    return sim
+
+
+@router.post("/simulations", status_code=status.HTTP_202_ACCEPTED)
+async def create_simulation(
+    payload: SimulationTriggerRequest,
+    background_tasks: BackgroundTasks,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    sim = await _launch_simulation(
+        db, payload.farm_id, current_user.id, background_tasks=background_tasks, prefer_async=payload.run_async
+    )
+    return _serialize_simulation(sim)
+
+
+@router.post("/simulation/run")
+async def run_simulation_compat(
+    payload: SimulationTriggerRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Compatibility synchronous simulation endpoint for frontend simulationService.run."""
+    sim = await _launch_simulation(db, payload.farm_id, current_user.id, prefer_async=False)
+    states = (
+        await db.scalars(
+            select(SimulationDailyState)
+            .where(SimulationDailyState.simulation_id == sim.id)
+            .order_by(asc(SimulationDailyState.day_index))
+        )
+    ).all()
+    data = _serialize_simulation(sim)
+    last_state = states[-1] if states else None
+    summary = sim.summary_json or {}
+    harvest_date = (
+        states[-1].sim_date.isoformat() if states else (date.today() + timedelta(days=90)).isoformat()
+    )
+    data.update(
+        {
+            # Frontend SimulationOutputs TypeScript contract fields
+            "cropAgeDays": sim.days_after_sowing,
+            "growthStage": sim.growth_stage_current or "vegetative",
+            "growingDegreeDays": last_state.gdd_cum if last_state else 0.0,
+            "canopyCoverPct": last_state.canopy_cover_pct if last_state else 0.0,
+            "biomassKgPerHa": round((last_state.biomass_t_ha if last_state else 0.0) * 1000.0, 1),
+            "soilWaterBalanceMm": round(
+                (last_state.soil_moisture_root_pct if last_state else 50.0) * 2.5, 1
+            ),
+            "evapotranspirationMmDay": last_state.etc_mm if last_state else 3.5,
+            "waterStressIndex": last_state.water_stress_idx if last_state else 0.0,
+            "irrigationDemandMm": max(
+                round(summary.get("total_etc_mm", 450.0) - summary.get("total_rain_mm", 150.0), 1),
+                0.0,
+            ),
+            "estimatedHarvestDate": harvest_date,
+            "simulatedYieldKgPerHa": round(summary.get("estimated_yield_t_ha", 0.0) * 1000.0, 1),
+            "isDemonstration": False,
+        }
+    )
+    cycle_len = int(summary.get("cycle_days", len(states) or 120))
+    data["timeline"] = [
+        {
+            "day": s.day_index,
+            "date": s.sim_date.isoformat(),
+            "stage": s.growth_stage,
+            "daysToHarvest": max(cycle_len - s.day_index, 0),
+            "estimatedHarvestDate": harvest_date,
+            "gddCum": s.gdd_cum,
+            "canopyCoverPct": s.canopy_cover_pct,
+            "lai": s.lai,
+            "plantHeightM": s.plant_height_m,
+            "rootDepthM": s.root_depth_m,
+            "soilMoisturePct": s.soil_moisture_root_pct,
+            "pondedDepthMm": s.ponded_depth_mm,
+            "et0Mm": s.et0_mm,
+            "etcMm": s.etc_mm,
+            "irrigationMm": s.irrigation_mm,
+            "rainMm": s.rain_mm,
+            "waterStressIdx": s.water_stress_idx,
+            "biomassTHa": s.biomass_t_ha,
+        }
+        for s in states
+    ]
+    return data
+
+
+@router.get("/simulations/{simulation_id}")
+async def get_simulation_status(
+    simulation_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    sim = await db.scalar(
+        select(CropSimulation).where(
+            CropSimulation.id == simulation_id, CropSimulation.user_id == current_user.id
+        )
+    )
+    if not sim:
+        raise AgroTwinError(detail="Simulation not found.", status_code=404, code="NOT_FOUND")
+    return _serialize_simulation(sim)
+
+
+@router.get("/simulations/{simulation_id}/timeline")
+async def get_simulation_timeline(
+    simulation_id: uuid.UUID,
+    limit: int = Query(default=200, ge=1, le=365),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    sim = await db.scalar(
+        select(CropSimulation).where(
+            CropSimulation.id == simulation_id, CropSimulation.user_id == current_user.id
+        )
+    )
+    if not sim:
+        raise AgroTwinError(detail="Simulation not found.", status_code=404, code="NOT_FOUND")
+    states = (
+        await db.scalars(
+            select(SimulationDailyState)
+            .where(SimulationDailyState.simulation_id == sim.id)
+            .order_by(asc(SimulationDailyState.day_index))
+            .limit(limit)
+        )
+    ).all()
+    return {
+        "simulation_id": str(sim.id),
+        "status": sim.status,
+        "count": len(states),
+        "daily_states": [
+            {
+                "day_index": s.day_index,
+                "sim_date": s.sim_date.isoformat(),
+                "growth_stage": s.growth_stage,
+                "gdd_cum": s.gdd_cum,
+                "canopy_cover_pct": s.canopy_cover_pct,
+                "lai": s.lai,
+                "plant_height_m": s.plant_height_m,
+                "root_depth_m": s.root_depth_m,
+                "soil_moisture_top_pct": s.soil_moisture_top_pct,
+                "soil_moisture_root_pct": s.soil_moisture_root_pct,
+                "ponded_depth_mm": s.ponded_depth_mm,
+                "et0_mm": s.et0_mm,
+                "etc_mm": s.etc_mm,
+                "irrigation_mm": s.irrigation_mm,
+                "rain_mm": s.rain_mm,
+                "water_stress_idx": s.water_stress_idx,
+                "temp_stress_idx": s.temp_stress_idx,
+                "biomass_t_ha": s.biomass_t_ha,
+            }
+            for s in states
+        ],
+    }
+
+
+@router.get("/simulations/farm/{farm_id}")
+async def list_farm_simulations(
+    farm_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> list[dict[str, Any]]:
+    await get_owned_farm(db, farm_id, current_user.id)
+    rows = (
+        await db.scalars(
+            select(CropSimulation)
+            .where(CropSimulation.farm_id == farm_id, CropSimulation.user_id == current_user.id)
+            .order_by(desc(CropSimulation.created_at))
+            .limit(25)
+        )
+    ).all()
+    return [_serialize_simulation(r) for r in rows]

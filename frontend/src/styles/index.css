@@ -1,0 +1,101 @@
+@import "tailwindcss";
+
+@theme {
+  --color-deep-forest: #0F1413;
+  --color-forest-green: #1B2823;
+  --color-natural-green: #3E8E63;
+  --color-sage-green: #9AB8A6;
+  --color-earthy-gold: #E2B377;
+  --color-warm-sand: #EFE8DB;
+  --color-warm-cream: #FBF9F3;
+  --color-warm-white: #FAF9F6;
+  --color-charcoal: #18201C;
+
+  --font-serif: "DM Serif Display", "Noto Sans Kannada", "Noto Sans Devanagari", Georgia, serif;
+  --font-display: "Manrope", "Noto Sans Kannada", "Noto Sans Devanagari", system-ui, sans-serif;
+  --font-sans: "Inter", "Noto Sans Kannada", "Noto Sans Devanagari", system-ui, sans-serif;
+}
+
+:root {
+  --bg-deep-forest: #0F1413;
+  --bg-forest-green: #1B2823;
+  --accent-natural-green: #3E8E63;
+  --accent-sage: #9AB8A6;
+  --accent-gold: #E2B377;
+  --surface-sand: #EFE8DB;
+  --surface-cream: #FBF9F3;
+  --text-warm-white: #FAF9F6;
+  --text-charcoal: #18201C;
+  color-scheme: dark;
+}
+
+html {
+  scroll-behavior: smooth;
+  font-family: var(--font-sans);
+}
+
+body {
+  background-color: var(--bg-deep-forest);
+  color: var(--text-warm-white);
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-serif-editorial {
+  font-family: var(--font-serif);
+}
+
+.font-manrope {
+  font-family: var(--font-display);
+}
+
+/* Signature AgroTwin Precision Glassmorphism & Editorial Panels */
+.agro-glass-dark {
+  background: linear-gradient(160deg, rgba(22, 29, 27, 0.80) 0%, rgba(13, 18, 17, 0.88) 100%);
+  backdrop-filter: blur(22px) saturate(135%);
+  -webkit-backdrop-filter: blur(22px) saturate(135%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 24px 60px -16px rgba(0, 0, 0, 0.62);
+}
+
+.agro-glass-forest {
+  background: linear-gradient(160deg, rgba(28, 38, 35, 0.78) 0%, rgba(18, 25, 23, 0.85) 100%);
+  backdrop-filter: blur(18px) saturate(130%);
+  -webkit-backdrop-filter: blur(18px) saturate(130%);
+  border: 1px solid rgba(226, 179, 119, 0.25);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 20px 48px -14px rgba(0, 0, 0, 0.5);
+}
+
+.agro-cream-panel {
+  background: linear-gradient(180deg, #FDFCF8 0%, #F7F3E9 100%);
+  color: #18201C;
+  border: 1px solid rgba(212, 163, 115, 0.28);
+  box-shadow: 0 24px 64px -16px rgba(10, 14, 12, 0.34);
+}
+
+.agro-pill-nav {
+  background: rgba(253, 252, 248, 0.94);
+  backdrop-filter: blur(18px) saturate(135%);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  box-shadow: 0 16px 40px -10px rgba(10, 14, 12, 0.25);
+}
+
+.agro-gold-glow {
+  box-shadow: 0 0 0 1px rgba(226, 179, 119, 0.38), 0 14px 36px -10px rgba(212, 163, 115, 0.36);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

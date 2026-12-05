@@ -1,0 +1,192 @@
+# Documented Crop Agronomic & AquaCrop-OSPy / FAO-56 Parameter Sets
+# Supported crops strictly limited to Rice, Wheat, and Maize.
+
+crops:
+  rice:
+    id: rice
+    common_name: Rice
+    scientific_name: Oryza sativa
+    default_variety: IR64
+    varieties:
+      - id: ir64
+        name: IR64 (Medium Duration)
+        gdd_maturity: 1850
+        cycle_days_typical: 120
+      - id: basmati_370
+        name: Basmati 370 (Aromatic)
+        gdd_maturity: 2050
+        cycle_days_typical: 135
+      - id: swarna_sub1
+        name: Swarna-Sub1 (Submergence Tolerant)
+        gdd_maturity: 2100
+        cycle_days_typical: 140
+      - id: koshihikari
+        name: Koshihikari (Japonica Temperate)
+        gdd_maturity: 1700
+        cycle_days_typical: 115
+    thermal:
+      t_base_c: 10.0
+      t_upper_c: 30.0
+      t_opt_min_c: 22.0
+      t_opt_max_c: 32.0
+      heat_stress_c: 35.0
+      cold_injury_c: 12.0
+    fao56_kc:
+      kc_ini: 1.05
+      kc_mid: 1.20
+      kc_end: 0.75
+      stage_fractions:
+        sowing_emergence: 0.08
+        germination: 0.14
+        vegetative: 0.35
+        reproductive: 0.23
+        maturity: 0.14
+        harvest: 0.06
+    aquacrop:
+      wp_normalized_g_m2: 19.0
+      hi0: 0.48
+      cc_x: 0.95
+      cgc_per_gdd: 0.0085
+      cdc_per_gdd: 0.0045
+      z_min_m: 0.15
+      z_max_m: 0.65
+      height_max_m: 1.15
+      p_exp_upper: 0.15
+      p_exp_lower: 0.55
+      p_sto_upper: 0.45
+      anaerobic_tolerant: true
+      ece_threshold_ds_m: 3.0
+    recommended_irrigation:
+      - flood
+      - alternate_wetting_drying
+      - drip
+      - rainfed
+    spacing:
+      row_spacing_m: 0.20
+      plant_spacing_m: 0.15
+
+  wheat:
+    id: wheat
+    common_name: Wheat
+    scientific_name: Triticum aestivum
+    default_variety: HD 2967
+    varieties:
+      - id: hd_2967
+        name: HD 2967 (Irrigated Bread Wheat)
+        gdd_maturity: 1750
+        cycle_days_typical: 130
+      - id: pbw_343
+        name: PBW 343
+        gdd_maturity: 1800
+        cycle_days_typical: 135
+      - id: hard_red_winter
+        name: Hard Red Winter
+        gdd_maturity: 1900
+        cycle_days_typical: 150
+      - id: durum_amber
+        name: Durum Amber
+        gdd_maturity: 1720
+        cycle_days_typical: 125
+    thermal:
+      t_base_c: 0.0
+      t_upper_c: 26.0
+      t_opt_min_c: 15.0
+      t_opt_max_c: 24.0
+      heat_stress_c: 31.0
+      cold_injury_c: -4.0
+    fao56_kc:
+      kc_ini: 0.35
+      kc_mid: 1.15
+      kc_end: 0.30
+      stage_fractions:
+        sowing_emergence: 0.08
+        germination: 0.12
+        vegetative: 0.34
+        reproductive: 0.24
+        maturity: 0.15
+        harvest: 0.07
+    aquacrop:
+      wp_normalized_g_m2: 15.0
+      hi0: 0.48
+      cc_x: 0.92
+      cgc_per_gdd: 0.0068
+      cdc_per_gdd: 0.0040
+      z_min_m: 0.20
+      z_max_m: 1.40
+      height_max_m: 1.05
+      p_exp_upper: 0.20
+      p_exp_lower: 0.65
+      p_sto_upper: 0.55
+      anaerobic_tolerant: false
+      ece_threshold_ds_m: 6.0
+    recommended_irrigation:
+      - sprinkler
+      - drip
+      - furrow
+      - rainfed
+    spacing:
+      row_spacing_m: 0.22
+      plant_spacing_m: 0.08
+
+  maize:
+    id: maize
+    common_name: Maize
+    scientific_name: Zea mays
+    default_variety: Pioneer P3396
+    varieties:
+      - id: pioneer_p3396
+        name: Pioneer P3396 (Hybrid Yellow Dent)
+        gdd_maturity: 1580
+        cycle_days_typical: 112
+      - id: dkc_9108
+        name: DKC 9108 (High Density)
+        gdd_maturity: 1650
+        cycle_days_typical: 118
+      - id: ganga_11
+        name: Ganga-11
+        gdd_maturity: 1520
+        cycle_days_typical: 108
+      - id: flint_highland
+        name: Highland Flint
+        gdd_maturity: 1700
+        cycle_days_typical: 125
+    thermal:
+      t_base_c: 8.0
+      t_upper_c: 30.0
+      t_opt_min_c: 20.0
+      t_opt_max_c: 30.0
+      heat_stress_c: 35.0
+      cold_injury_c: 6.0
+    fao56_kc:
+      kc_ini: 0.35
+      kc_mid: 1.20
+      kc_end: 0.45
+      stage_fractions:
+        sowing_emergence: 0.07
+        germination: 0.11
+        vegetative: 0.36
+        reproductive: 0.25
+        maturity: 0.14
+        harvest: 0.07
+    aquacrop:
+      wp_normalized_g_m2: 33.7
+      hi0: 0.50
+      cc_x: 0.96
+      cgc_per_gdd: 0.0095
+      cdc_per_gdd: 0.0052
+      z_min_m: 0.25
+      z_max_m: 1.85
+      height_max_m: 2.35
+      p_exp_upper: 0.14
+      p_exp_lower: 0.72
+      p_sto_upper: 0.69
+      anaerobic_tolerant: false
+      ece_threshold_ds_m: 1.7
+    recommended_irrigation:
+      - drip
+      - furrow
+      - sprinkler
+      - rainfed
+    spacing:
+      row_spacing_m: 0.70
+      plant_spacing_m: 0.22

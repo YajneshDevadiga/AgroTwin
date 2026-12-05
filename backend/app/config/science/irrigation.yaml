@@ -1,0 +1,62 @@
+# FAO-56 / AquaCrop Irrigation Method Efficiency & Wetting Profiles
+
+irrigation_methods:
+  flood:
+    id: flood
+    name: Flood / Basin Irrigation
+    application_efficiency: 0.60
+    surface_wetted_fraction: 1.00
+    supports_ponding: true
+    target_ponding_depth_mm: 55.0
+    best_for_crops: [rice]
+    notes: Maintains standing paddy water layer; high percolation loss on sandy soils.
+
+  alternate_wetting_drying:
+    id: alternate_wetting_drying
+    name: Alternate Wetting and Drying (AWD)
+    application_efficiency: 0.78
+    surface_wetted_fraction: 1.00
+    supports_ponding: true
+    target_ponding_depth_mm: 35.0
+    best_for_crops: [rice]
+    notes: IRRI-validated safe AWD cycle saving 20-30% water while preserving paddy yields.
+
+  furrow:
+    id: furrow
+    name: Raised-Bed Furrow Irrigation
+    application_efficiency: 0.70
+    surface_wetted_fraction: 0.65
+    supports_ponding: false
+    target_ponding_depth_mm: 0.0
+    best_for_crops: [maize, wheat]
+    notes: Channels irrigation water along raised crop rows, protecting stalks from collar rot.
+
+  sprinkler:
+    id: sprinkler
+    name: Overhead Sprinkler Irrigation
+    application_efficiency: 0.80
+    surface_wetted_fraction: 1.00
+    supports_ponding: false
+    target_ponding_depth_mm: 0.0
+    best_for_crops: [wheat, maize]
+    notes: Uniform micro-rain distribution suitable for undulating terrain and sandy/loamy soils.
+
+  drip:
+    id: drip
+    name: Precision Drip Irrigation
+    application_efficiency: 0.92
+    surface_wetted_fraction: 0.35
+    supports_ponding: false
+    target_ponding_depth_mm: 0.0
+    best_for_crops: [maize, wheat, rice]
+    notes: Direct root-zone delivery minimizing soil evaporation and nutrient leaching.
+
+  rainfed:
+    id: rainfed
+    name: Rainfed Cultivation
+    application_efficiency: 1.00
+    surface_wetted_fraction: 1.00
+    supports_ponding: false
+    target_ponding_depth_mm: 0.0
+    best_for_crops: [rice, wheat, maize]
+    notes: Zero supplemental irrigation; entirely governed by natural precipitation and soil moisture retention.

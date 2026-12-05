@@ -1,0 +1,67 @@
+# USDA / FAO Soil Texture Hydraulic Parameter Sets
+
+soils:
+  clay:
+    id: clay
+    name: Clay Soil
+    description: Fine-textured high water retention soil with slow internal drainage and high bund/puddling suitability.
+    theta_sat_pct: 52.0
+    theta_fc_pct: 39.0
+    theta_wp_pct: 23.0
+    available_water_capacity_mm_per_m: 160.0
+    ksat_mm_day: 35.0
+    drainage_tau: 0.18
+    curve_number: 82
+    bulk_density_g_cm3: 1.28
+    root_penetration_factor: 0.86
+    organic_matter_default_pct: 2.2
+    ph_typical: 6.8
+
+  loamy:
+    id: loamy
+    name: Loamy Soil
+    description: Balanced sand-silt-clay loam providing optimal aeration, capillary water holding, and root elongation.
+    theta_sat_pct: 46.0
+    theta_fc_pct: 31.0
+    theta_wp_pct: 15.0
+    available_water_capacity_mm_per_m: 160.0
+    ksat_mm_day: 250.0
+    drainage_tau: 0.45
+    curve_number: 74
+    bulk_density_g_cm3: 1.38
+    root_penetration_factor: 1.00
+    organic_matter_default_pct: 2.6
+    ph_typical: 6.6
+
+  sandy:
+    id: sandy
+    name: Sandy Soil
+    description: Coarse-textured free-draining soil with rapid infiltration and lower water holding capacity requiring frequent irrigation.
+    theta_sat_pct: 39.0
+    theta_fc_pct: 16.0
+    theta_wp_pct: 6.0
+    available_water_capacity_mm_per_m: 100.0
+    ksat_mm_day: 1200.0
+    drainage_tau: 0.78
+    curve_number: 63
+    bulk_density_g_cm3: 1.56
+    root_penetration_factor: 0.96
+    organic_matter_default_pct: 1.0
+    ph_typical: 6.3
+
+  unknown:
+    id: unknown
+    name: Unspecified Soil (Regional Prior Estimate)
+    description: Conservative medium-loam baseline used when local laboratory soil testing is unavailable; confidence bounds are widened accordingly.
+    theta_sat_pct: 45.0
+    theta_fc_pct: 29.0
+    theta_wp_pct: 14.0
+    available_water_capacity_mm_per_m: 150.0
+    ksat_mm_day: 220.0
+    drainage_tau: 0.42
+    curve_number: 75
+    bulk_density_g_cm3: 1.40
+    root_penetration_factor: 0.95
+    organic_matter_default_pct: 1.8
+    ph_typical: 6.6
+    confidence_penalty_pct: 12.0

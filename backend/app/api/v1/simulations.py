@@ -29,7 +29,8 @@ class SimulationTriggerRequest(BaseModel):
     farm_id: uuid.UUID
     run_async: bool = False
     water_supply_mm: float | None = Field(default=None, ge=0.0, le=5000.0)
-    persist_water_supply: bool = True
+    effective_day_index: int = Field(default=1, ge=1, le=365)
+    persist_water_supply: bool = False
 
 
 def _serialize_simulation(sim: CropSimulation) -> dict[str, Any]:
@@ -71,7 +72,7 @@ async def _launch_simulation(
     overrides: dict[str, Any] | None = None,
 ) -> CropSimulation:
     farm = await get_owned_farm(db, farm_id, user_id)
-    if overrides and overrides.get("water_supply_mm") is not None and overrides.get("persist_water_supply", True):
+    if overrides and overrides.get("water_supply_mm") is not None and overrides.get("persist_water_supply", False):
         farm.water_supply_mm = float(overrides["water_supply_mm"])
         await db.commit()
         await db.refresh(farm)
@@ -94,7 +95,10 @@ async def _launch_simulation(
                     "t_min_c": day_item.get("t_min_c", 18.0),
                     "rain_mm": day_item.get("precipitation_mm", 0.0),
                     "et0_mm": day_item.get("et0_mm", 3.5),
+                    "shortwave_radiation_mj": day_item.get("shortwave_radiation_mj"),
+                    "wind_max_kmh": day_item.get("wind_max_kmh"),
                     "gdd_base10": day_item.get("gdd_base10", 10.0),
+                    "source": "open_meteo_forecast" if day_item.get("is_forecast") else "open_meteo_observed",
                 }
     except Exception:
         pass
@@ -136,6 +140,7 @@ async def create_simulation(
     overrides = (
         {
             "water_supply_mm": payload.water_supply_mm,
+            "effective_day_index": payload.effective_day_index,
             "persist_water_supply": payload.persist_water_supply,
         }
         if payload.water_supply_mm is not None
@@ -162,6 +167,7 @@ async def run_simulation_compat(
     overrides = (
         {
             "water_supply_mm": payload.water_supply_mm,
+            "effective_day_index": payload.effective_day_index,
             "persist_water_supply": payload.persist_water_supply,
         }
         if payload.water_supply_mm is not None
@@ -210,11 +216,44 @@ async def run_simulation_compat(
             ),
             "recommendedIrrigationMm": summary.get("recommended_irrigation_mm", 0.0),
             "waterSupplyMm": summary.get("water_supply_mm", 0.0),
+            "effectiveDayIndex": summary.get("effective_day_index", 1),
             "totalDrainageMm": summary.get("total_drainage_mm", 0.0),
             "totalRunoffMm": summary.get("total_runoff_mm", 0.0),
+            "totalInfiltrationMm": summary.get("total_infiltration_mm", 0.0),
+            "totalRainMm": summary.get("total_rain_mm", 0.0),
+            "totalEtcMm": summary.get("total_etc_mm", 0.0),
+            "totalEt0Mm": summary.get("total_et0_mm", 0.0),
+            "totalEffectiveIrrigationMm": summary.get("total_effective_irrigation_mm", 0.0),
+            "totalGrossIrrigationMm": summary.get("total_gross_irrigation_mm", 0.0),
             "waterProductivityKgM3": summary.get("water_productivity_kg_m3", 0.0),
             "estimatedHarvestDate": harvest_date,
+            "cycleDays": summary.get("cycle_days", len(states) or 120),
             "simulatedYieldKgPerHa": round(summary.get("estimated_yield_t_ha", 0.0) * 1000.0, 1),
+            "estimatedYieldTonnesPerHa": summary.get("estimated_yield_t_ha", 0.0),
+            "estimatedYieldPerAcre": summary.get("estimated_yield_t_acre", 0.0),
+            "estimatedTotalTonnes": summary.get("estimated_total_tonnes", 0.0),
+            "referencePotentialYieldTHa": summary.get("reference_potential_yield_t_ha"),
+            "yieldReductionTHa": summary.get("yield_reduction_t_ha"),
+            "yieldLossPct": summary.get("yield_loss_pct"),
+            "cropCondition": summary.get("crop_condition", "Healthy"),
+            "cropFailed": summary.get("crop_failed", False),
+            "failureReason": summary.get("failure_reason"),
+            "failureRisk": summary.get("failure_risk", "Low"),
+            "limitingFactors": summary.get("limiting_factors", []),
+            "finalBiomassTHa": summary.get("final_biomass_t_ha", 0.0),
+            "harvestIndex": summary.get("harvest_index", 0.0),
+            "waterStressDays": summary.get("water_stress_days", 0),
+            "heatStressDays": summary.get("heat_stress_days", 0),
+            "coldStressDays": summary.get("cold_stress_days", 0),
+            "aerationStressDays": summary.get("aeration_stress_days", 0),
+            "meanWaterStressIdx": summary.get("mean_water_stress_idx", 0.0),
+            "meanHeatStressIdx": summary.get("mean_heat_stress_idx", 0.0),
+            "meanColdStressIdx": summary.get("mean_cold_stress_idx", 0.0),
+            "meanAerationStressIdx": summary.get("mean_aeration_stress_idx", 0.0),
+            "fertilityStressIdx": summary.get("fertility_stress_idx", 0.0),
+            "referenceBiomassSeries": summary.get("reference_biomass_series", []),
+            "roadmap": summary.get("roadmap", []),
+            "recommendations": summary.get("recommendations", []),
             "isDemonstration": False,
         }
     )
@@ -224,6 +263,8 @@ async def run_simulation_compat(
             "day": s.day_index,
             "date": s.sim_date.isoformat(),
             "stage": s.growth_stage,
+            "detailedStage": hydro_by_day.get(s.day_index, {}).get("detailed_stage", s.growth_stage),
+            "developmentPct": hydro_by_day.get(s.day_index, {}).get("development_pct", 0.0),
             "daysToHarvest": max(cycle_len - s.day_index, 0),
             "estimatedHarvestDate": harvest_date,
             "gddCum": s.gdd_cum,
@@ -240,6 +281,14 @@ async def run_simulation_compat(
             "rainMm": s.rain_mm,
             "waterStressIdx": s.water_stress_idx,
             "tempStressIdx": s.temp_stress_idx,
+            "droughtStressIdx": hydro_by_day.get(s.day_index, {}).get("drought_stress_idx", 0.0),
+            "heatStressIdx": hydro_by_day.get(s.day_index, {}).get("heat_stress_idx", 0.0),
+            "coldStressIdx": hydro_by_day.get(s.day_index, {}).get("cold_stress_idx", 0.0),
+            "aerationStressIdx": hydro_by_day.get(s.day_index, {}).get("aeration_stress_idx", 0.0),
+            "fertilityStressIdx": hydro_by_day.get(s.day_index, {}).get("fertility_stress_idx", 0.0),
+            "wiltingIdx": hydro_by_day.get(s.day_index, {}).get("wilting_idx", 0.0),
+            "senescencePct": hydro_by_day.get(s.day_index, {}).get("senescence_pct", 0.0),
+            "dailyYieldEstimateTHa": hydro_by_day.get(s.day_index, {}).get("daily_yield_estimate_t_ha", 0.0),
             "biomassTHa": s.biomass_t_ha,
             "runoffMm": hydro_by_day.get(s.day_index, {}).get("runoff_mm", 0.0),
             "infiltrationMm": hydro_by_day.get(s.day_index, {}).get("infiltration_mm", 0.0),
@@ -248,6 +297,8 @@ async def run_simulation_compat(
             "tMaxC": hydro_by_day.get(s.day_index, {}).get("t_max_c"),
             "tMinC": hydro_by_day.get(s.day_index, {}).get("t_min_c"),
             "availableWaterMm": hydro_by_day.get(s.day_index, {}).get("available_water_mm"),
+            "weatherSource": hydro_by_day.get(s.day_index, {}).get("weather_source", "seasonal_climate_assumption"),
+            "cropFailed": hydro_by_day.get(s.day_index, {}).get("crop_failed", False),
         }
         for s in states
     ]

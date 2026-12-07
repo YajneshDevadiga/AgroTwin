@@ -260,10 +260,45 @@ export interface DiseaseCapabilitiesResponse {
   setup_instructions?: string | null;
 }
 
+export interface CultivationActivityItem {
+  id: string;
+  phase: string;
+  activity_name: string;
+  recommended_start_date: string;
+  recommended_end_date: string;
+  days_from_sowing: string;
+  day_offset_start: number;
+  day_offset_end: number;
+  growth_stage: string;
+  what_to_do: string;
+  why_important: string;
+  recommended_method: string;
+  required_conditions: string;
+  expected_benefit: string;
+  warnings?: string | null;
+  status: 'Upcoming' | 'Due today' | 'Completed' | 'Delayed' | 'Attention required';
+  completed: boolean;
+  source_reference: string;
+}
+
+export interface YieldRecommendationItem {
+  id: string;
+  problem: string;
+  action: string;
+  timing: string;
+  reason: string;
+  priority: 'High' | 'Medium' | 'Low';
+  expected_benefit: string;
+  potential_gain_t_ha?: number | null;
+  source_reference: string;
+}
+
 export interface SimulationTimelineRow {
   day: number;
   date: string;
   stage: string;
+  detailedStage?: string;
+  developmentPct?: number;
   daysToHarvest: number;
   estimatedHarvestDate: string;
   gddCum: number;
@@ -280,6 +315,14 @@ export interface SimulationTimelineRow {
   rainMm: number;
   waterStressIdx: number;
   tempStressIdx?: number;
+  droughtStressIdx?: number;
+  heatStressIdx?: number;
+  coldStressIdx?: number;
+  aerationStressIdx?: number;
+  fertilityStressIdx?: number;
+  wiltingIdx?: number;
+  senescencePct?: number;
+  dailyYieldEstimateTHa?: number;
   biomassTHa: number;
   runoffMm?: number;
   infiltrationMm?: number;
@@ -288,11 +331,14 @@ export interface SimulationTimelineRow {
   tMaxC?: number | null;
   tMinC?: number | null;
   availableWaterMm?: number | null;
+  weatherSource?: string;
+  cropFailed?: boolean;
 }
 
 export interface SimulationOutputs {
+  id?: string;
   cropAgeDays: number;
-  growthStage: 'sowing' | 'germination' | 'vegetative' | 'reproductive' | 'maturity' | 'harvest';
+  growthStage: 'sowing' | 'germination' | 'vegetative' | 'reproductive' | 'maturity' | 'harvest' | 'crop_failed';
   growingDegreeDays: number;
   canopyCoverPct: number;
   biomassKgPerHa: number;
@@ -302,11 +348,44 @@ export interface SimulationOutputs {
   irrigationDemandMm: number;
   recommendedIrrigationMm?: number;
   waterSupplyMm?: number;
+  effectiveDayIndex?: number;
   totalDrainageMm?: number;
   totalRunoffMm?: number;
+  totalInfiltrationMm?: number;
+  totalRainMm?: number;
+  totalEtcMm?: number;
+  totalEt0Mm?: number;
+  totalEffectiveIrrigationMm?: number;
+  totalGrossIrrigationMm?: number;
   waterProductivityKgM3?: number;
   estimatedHarvestDate: string;
+  cycleDays?: number;
   simulatedYieldKgPerHa: number;
+  estimatedYieldTonnesPerHa?: number;
+  estimatedYieldPerAcre?: number;
+  estimatedTotalTonnes?: number;
+  referencePotentialYieldTHa?: number | null;
+  yieldReductionTHa?: number | null;
+  yieldLossPct?: number | null;
+  cropCondition?: string;
+  cropFailed?: boolean;
+  failureReason?: string | null;
+  failureRisk?: string;
+  limitingFactors?: string[];
+  finalBiomassTHa?: number;
+  harvestIndex?: number;
+  waterStressDays?: number;
+  heatStressDays?: number;
+  coldStressDays?: number;
+  aerationStressDays?: number;
+  meanWaterStressIdx?: number;
+  meanHeatStressIdx?: number;
+  meanColdStressIdx?: number;
+  meanAerationStressIdx?: number;
+  fertilityStressIdx?: number;
+  referenceBiomassSeries?: number[];
+  roadmap?: CultivationActivityItem[];
+  recommendations?: YieldRecommendationItem[];
   isDemonstration: boolean;
   timeline?: SimulationTimelineRow[];
 }

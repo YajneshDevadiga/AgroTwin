@@ -11,6 +11,7 @@ from app.database.session import SyncSessionLocal
 from app.models.farm import Farm
 from app.models.simulation import CropSimulation, SimulationDailyState
 from app.simulation.engine import SimulationInputs, run_crop_simulation
+from app.simulation.roadmap import generate_cultivation_roadmap, generate_yield_recommendations
 from app.tasks.celery_app import celery_app
 
 
@@ -56,13 +57,33 @@ def execute_simulation_sync(
                 ),
                 fertilizer_level=ovr.get("fertilizer_level", farm.fertilizer_level),
                 scientific_params=farm.scientific_params_json,
+                effective_day_index=int(ovr.get("effective_day_index", 1)),
+                baseline_water_supply_mm=(
+                    float(ovr["baseline_water_supply_mm"])
+                    if ovr.get("baseline_water_supply_mm") is not None
+                    else float(farm.water_supply_mm)
+                ),
+                include_reference=True,
             )
 
             result = run_crop_simulation(inputs, observed_weather=observed_weather)
+            completed_activities = []
+            if isinstance(farm.scientific_params_json, dict):
+                raw_done = farm.scientific_params_json.get("completed_activities")
+                if isinstance(raw_done, list):
+                    completed_activities = [str(item) for item in raw_done]
+
+            summary_out = dict(result["summary"])
+            summary_out["roadmap"] = generate_cultivation_roadmap(
+                inputs, result, completed_activity_ids=completed_activities
+            )
+            summary_out["recommendations"] = generate_yield_recommendations(
+                inputs, result, observed_weather=observed_weather
+            )
             sim.engine = result["engine"]
             sim.growth_stage_current = result["growth_stage_current"]
             sim.days_after_sowing = result["days_after_sowing"]
-            sim.summary_json = result["summary"]
+            sim.summary_json = summary_out
             sim.scene_state_json = result["scene_state"]
             sim.progress_pct = 100
             sim.status = "completed"

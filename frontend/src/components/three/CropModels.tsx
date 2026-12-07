@@ -14,6 +14,10 @@ interface CropModelsProps {
   windSpeedKmh?: number;
   windDirectionDeg?: number;
   stressLevel?: number; // water stress 0..1
+  aerationStressLevel?: number;
+  senescencePct?: number;
+  plantHeightFactor?: number; // actual plantHeight / maxHeight (0.15..1.0)
+  cropFailed?: boolean;
   temperatureC?: number;
 }
 
@@ -249,6 +253,10 @@ export const CropModels: React.FC<CropModelsProps> = ({
   windSpeedKmh = 10,
   windDirectionDeg = 220,
   stressLevel = 0,
+  aerationStressLevel = 0,
+  senescencePct = 0,
+  plantHeightFactor,
+  cropFailed = false,
   temperatureC = 26,
 }) => {
   const stalkRef = useRef<THREE.InstancedMesh>(null);
@@ -259,9 +267,18 @@ export const CropModels: React.FC<CropModelsProps> = ({
   const headRef = useRef<THREE.InstancedMesh>(null);
   const cobRef = useRef<THREE.InstancedMesh>(null);
   const huskRef = useRef<THREE.InstancedMesh>(null);
+  const silkRef = useRef<THREE.InstancedMesh>(null);
+  const nodeRef = useRef<THREE.InstancedMesh>(null);
 
-  const stage = THREE.MathUtils.clamp(growthProgress, 0.06, 1.0);
+  const stage = THREE.MathUtils.clamp(growthProgress, 0.05, 1.0);
   const stress = THREE.MathUtils.clamp(stressLevel, 0, 1);
+  const aerStress = THREE.MathUtils.clamp(aerationStressLevel, 0, 1);
+  const senFrac = THREE.MathUtils.clamp(senescencePct / 100, 0, 1);
+  const stuntFactor = cropFailed
+    ? 0.28
+    : plantHeightFactor !== undefined
+      ? THREE.MathUtils.clamp(plantHeightFactor / Math.max(stage, 0.15), 0.35, 1.05)
+      : THREE.MathUtils.clamp(1.0 - stress * 0.35 - aerStress * 0.25, 0.42, 1.0);
   const heatStress =
     crop === 'wheat'
       ? THREE.MathUtils.clamp((temperatureC - 31) / 8, 0, 1)
@@ -322,23 +339,38 @@ export const CropModels: React.FC<CropModelsProps> = ({
       head = new THREE.Color('#DFBA62').lerp(new THREE.Color('#C99C4A'), ripe);
     }
 
-    if (stress > 0.05) {
-      leaf = leaf.clone().lerp(stressTint, stress * 0.55);
-      stalk = stalk.clone().lerp(stressTint, stress * 0.32);
+    if (cropFailed) {
+      stalk = new THREE.Color('#6E5B3B');
+      leaf = new THREE.Color('#7C653E');
+      head = new THREE.Color('#6E5B3B');
+    } else {
+      if (stress > 0.05) {
+        leaf = leaf.clone().lerp(stressTint, stress * 0.58);
+        stalk = stalk.clone().lerp(stressTint, stress * 0.36);
+      }
+      if (aerStress > 0.08 && crop !== 'rice') {
+        leaf = leaf.clone().lerp(new THREE.Color('#9FA846'), aerStress * 0.52);
+      }
+      if (senFrac > 0.15) {
+        leaf = leaf.clone().lerp(new THREE.Color('#B8964A'), senFrac * 0.55);
+      }
+      if (heatStress > 0.05) {
+        leaf = leaf.clone().lerp(heatScorch, heatStress * 0.42);
+      }
+      if (coldStress > 0.05) {
+        leaf = leaf.clone().lerp(chillTint, coldStress * 0.35);
+      }
     }
-    if (heatStress > 0.05) {
-      leaf = leaf.clone().lerp(heatScorch, heatStress * 0.42);
-    }
-    if (coldStress > 0.05) {
-      leaf = leaf.clone().lerp(chillTint, coldStress * 0.35);
-    }
+
+    const silkColor = stage > 0.76 ? '#7A5438' : '#E8B8A6';
 
     return {
       stalk: `#${stalk.getHexString()}`,
       leaf: `#${leaf.getHexString()}`,
       head: `#${head.getHexString()}`,
+      silk: silkColor,
     };
-  }, [crop, stage, stress, heatStress, coldStress]);
+  }, [crop, stage, stress, aerStress, senFrac, cropFailed, heatStress, coldStress]);
 
   // Dense plot distribution matching crop planting architecture
   const instances = useMemo(() => {
@@ -426,9 +458,10 @@ export const CropModels: React.FC<CropModelsProps> = ({
   }, [crop, footprint, width, depth]);
 
   const baseHeight =
-    crop === 'maize' ? 1.66 * stage : crop === 'wheat' ? 0.92 * stage : 0.84 * stage;
-  const showHeads = stage >= 0.42;
-  const showCobs = crop === 'maize' && stage >= 0.52;
+    (crop === 'maize' ? 1.66 * stage : crop === 'wheat' ? 0.92 * stage : 0.84 * stage) * stuntFactor;
+  const showHeads = !cropFailed && stage >= 0.42;
+  const showCobs = !cropFailed && crop === 'maize' && stage >= 0.50;
+  const showSilk = !cropFailed && crop === 'maize' && stage >= 0.48;
 
   const dummy = useMemo(() => new THREE.Object3D(), []);
 
@@ -436,12 +469,36 @@ export const CropModels: React.FC<CropModelsProps> = ({
     const t = clock.getElapsedTime();
     if (!stalkRef.current || !leafARef.current || !leafBRef.current) return;
 
-    const headScale = showHeads ? THREE.MathUtils.smoothstep(stage, 0.42, 0.8) : 0.001;
-    const cobScale = showCobs ? THREE.MathUtils.smoothstep(stage, 0.52, 0.86) : 0.001;
-    const wiltAngle = stress * 0.32;
+    const headScale = showHeads
+      ? THREE.MathUtils.smoothstep(stage, 0.42, 0.8) * (1 - stress * 0.35)
+      : 0.0001;
+    const cobScale = showCobs
+      ? THREE.MathUtils.smoothstep(stage, 0.50, 0.86) * (1 - stress * 0.42)
+      : 0.0001;
+    const silkScale = showSilk ? THREE.MathUtils.smoothstep(stage, 0.48, 0.68) : 0.0001;
+    const wiltAngle = (stress * 0.38 + (cropFailed ? 0.45 : 0));
+    const leafCurlZ = Math.max(0.32, 1 - stress * 0.48 - (cropFailed ? 0.4 : 0));
 
     for (let i = 0; i < instances.length; i++) {
       const p = instances[i];
+      // Simulate stand mortality gap patches when crop establishment fails
+      if (cropFailed && seededRand(i * 19 + 7) > 0.42) {
+        dummy.position.set(0, -10, 0);
+        dummy.scale.set(0.0001, 0.0001, 0.0001);
+        dummy.updateMatrix();
+        stalkRef.current.setMatrixAt(i, dummy.matrix);
+        leafARef.current.setMatrixAt(i, dummy.matrix);
+        leafBRef.current.setMatrixAt(i, dummy.matrix);
+        if (leafCRef.current) leafCRef.current.setMatrixAt(i, dummy.matrix);
+        if (leafDRef.current) leafDRef.current.setMatrixAt(i, dummy.matrix);
+        if (headRef.current) headRef.current.setMatrixAt(i, dummy.matrix);
+        if (cobRef.current && crop === 'maize') cobRef.current.setMatrixAt(i, dummy.matrix);
+        if (huskRef.current && crop === 'maize') huskRef.current.setMatrixAt(i, dummy.matrix);
+        if (silkRef.current && crop === 'maize') silkRef.current.setMatrixAt(i, dummy.matrix);
+        if (nodeRef.current && crop === 'maize') nodeRef.current.setMatrixAt(i, dummy.matrix);
+        continue;
+      }
+
       const waveArg = t * 2.0 - (p.x * windDirX + p.z * windDirZ) * 1.65 + p.phase * 0.2;
       const gust = Math.sin(waveArg) * windStrength + Math.cos(t * 1.1 + p.phase) * (windStrength * 0.28);
       const swayScale = crop === 'maize' ? 0.45 : 1.0;
@@ -455,12 +512,22 @@ export const CropModels: React.FC<CropModelsProps> = ({
       // Stalk
       dummy.position.set(p.x + topOffX * 0.45, p.surfaceY + h * 0.48, p.z + topOffZ * 0.45);
       dummy.rotation.set(swayZ, p.rotY, -swayX);
-      dummy.scale.set(1, p.hScale * stage, 1);
+      dummy.scale.set(1, p.hScale * stage * stuntFactor, 1);
       dummy.updateMatrix();
       stalkRef.current.setMatrixAt(i, dummy.matrix);
 
-      // Curved Leaf Blades emanating from stem nodes at staggered heights & phyllotaxis angles
-      const leafS = Math.max(0.24, stage);
+      // Maize stem node rings
+      if (nodeRef.current && crop === 'maize') {
+        dummy.position.set(p.x + topOffX * 0.42, p.surfaceY + h * 0.46, p.z + topOffZ * 0.42);
+        dummy.rotation.set(swayZ, p.rotY, -swayX);
+        dummy.scale.set(1, stage > 0.2 ? 1 : 0.001, 1);
+        dummy.updateMatrix();
+        nodeRef.current.setMatrixAt(i, dummy.matrix);
+      }
+
+      // Curved Leaf Blades (notice juvenile seedlings point steeply up, then arch out)
+      const isSeedling = stage < 0.16;
+      const leafS = Math.max(0.18, stage * stuntFactor);
       const setLeaf = (mesh: THREE.InstancedMesh, hFrac: number, yaw: number, pitchOffset: number, sMul: number) => {
         dummy.position.set(
           p.x + topOffX * hFrac,
@@ -470,9 +537,9 @@ export const CropModels: React.FC<CropModelsProps> = ({
         dummy.rotation.set(
           swayZ * 0.7,
           yaw,
-          -wiltAngle - pitchOffset - swayX * 0.65,
+          (isSeedling ? 0.28 : 0) - wiltAngle - pitchOffset - swayX * 0.65,
         );
-        dummy.scale.set(leafS * sMul, leafS * sMul, leafS * sMul);
+        dummy.scale.set(leafS * sMul, leafS * sMul, leafS * sMul * leafCurlZ);
         dummy.updateMatrix();
         mesh.setMatrixAt(i, dummy.matrix);
       };
@@ -480,15 +547,15 @@ export const CropModels: React.FC<CropModelsProps> = ({
       setLeaf(leafARef.current, 0.38, p.rotY, 0.06, 1.0);
       setLeaf(leafBRef.current, 0.54, p.rotY + Math.PI * 0.95, 0.08, 0.95);
       if (leafCRef.current) {
-        setLeaf(leafCRef.current, 0.68, p.rotY + Math.PI * 0.48, 0.14, 0.88);
+        setLeaf(leafCRef.current, 0.68, p.rotY + Math.PI * 0.48, 0.14, isSeedling ? 0.001 : 0.88);
       }
       if (leafDRef.current) {
-        setLeaf(leafDRef.current, 0.82, p.rotY + Math.PI * 1.48, 0.2, 0.76);
+        setLeaf(leafDRef.current, 0.82, p.rotY + Math.PI * 1.48, 0.2, isSeedling ? 0.001 : 0.76);
       }
 
       // Botanical grain head / nodding rice panicle / wheat spike with awns / branched maize tassel
       if (headRef.current) {
-        const nod = crop === 'maize' ? 0.04 : crop === 'rice' ? 0.32 : 0.18;
+        const nod = crop === 'maize' ? 0.04 : crop === 'rice' ? 0.34 : 0.18;
         dummy.position.set(
           p.x + topOffX,
           p.surfaceY + h * 0.96,
@@ -500,7 +567,7 @@ export const CropModels: React.FC<CropModelsProps> = ({
         headRef.current.setMatrixAt(i, dummy.matrix);
       }
 
-      // Maize kernel cob + green protective husk bract
+      // Maize kernel cob + green protective husk bract + silky tassel strand tuft
       if (cobRef.current && crop === 'maize') {
         const cx = p.x + Math.cos(p.rotY + 0.5) * 0.046 + topOffX * 0.55;
         const cy = p.surfaceY + h * 0.54;
@@ -517,6 +584,13 @@ export const CropModels: React.FC<CropModelsProps> = ({
           dummy.updateMatrix();
           huskRef.current.setMatrixAt(i, dummy.matrix);
         }
+        if (silkRef.current) {
+          dummy.position.set(cx + Math.cos(p.rotY + 0.5) * 0.03, cy + 0.11 * silkScale, cz);
+          dummy.rotation.set(0.55 + swayZ, p.rotY + 0.5, -0.55 - swayX);
+          dummy.scale.set(silkScale, silkScale, silkScale);
+          dummy.updateMatrix();
+          silkRef.current.setMatrixAt(i, dummy.matrix);
+        }
       }
     }
 
@@ -528,6 +602,8 @@ export const CropModels: React.FC<CropModelsProps> = ({
     if (headRef.current) headRef.current.instanceMatrix.needsUpdate = true;
     if (cobRef.current && crop === 'maize') cobRef.current.instanceMatrix.needsUpdate = true;
     if (huskRef.current && crop === 'maize') huskRef.current.instanceMatrix.needsUpdate = true;
+    if (silkRef.current && crop === 'maize') silkRef.current.instanceMatrix.needsUpdate = true;
+    if (nodeRef.current && crop === 'maize') nodeRef.current.instanceMatrix.needsUpdate = true;
   });
 
   if (instances.length === 0) return null;
@@ -591,6 +667,22 @@ export const CropModels: React.FC<CropModelsProps> = ({
           >
             <cylinderGeometry args={[0.052, 0.042, 0.16, 8, 1, true]} />
             <meshStandardMaterial color="#4D8A38" roughness={0.68} side={THREE.DoubleSide} />
+          </instancedMesh>
+          <instancedMesh
+            key={`maize-silk-${instances.length}`}
+            ref={silkRef}
+            args={[undefined, undefined, instances.length]}
+          >
+            <coneGeometry args={[0.024, 0.14, 6, 1, true]} />
+            <meshStandardMaterial color={stageColors.silk} roughness={0.85} side={THREE.DoubleSide} />
+          </instancedMesh>
+          <instancedMesh
+            key={`maize-node-${instances.length}`}
+            ref={nodeRef}
+            args={[undefined, undefined, instances.length]}
+          >
+            <cylinderGeometry args={[0.039, 0.039, 0.022, 8]} />
+            <meshStandardMaterial color="#2D5723" roughness={0.78} />
           </instancedMesh>
         </>
       )}

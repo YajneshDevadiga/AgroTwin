@@ -355,5 +355,229 @@
       "message": "Message",
       "submit": "Send Message"
     }
+  },
+  "roadmap": {
+    "eyebrow": "Farmer Activity Timeline (Before Sowing to Harvest)",
+    "title": "Your Cultivation Roadmap",
+    "subtitle": "Essential field tasks synced with your dates & local weather. Expand any step for detailed guidance.",
+    "progress": "{{done}} / {{total}} done",
+    "showDetails": "Details",
+    "hideDetails": "Hide",
+    "markDone": "Mark Done",
+    "done": "Completed",
+    "labels": {
+      "window": "Window",
+      "why": "Why",
+      "method": "Method",
+      "conditions": "Conditions",
+      "benefit": "Benefit",
+      "source": "Source"
+    },
+    "daysBeforeSowing": "{{start}}–{{end}}d pre-sowing",
+    "daysAfterSowing": "Day {{start}}–{{end}}",
+    "phases": {
+      "All": "All Stages",
+      "Before Sowing": "Before Sowing",
+      "Sowing & Establishment": "Sowing & Establishment",
+      "Vegetative Development": "Vegetative Growth",
+      "Flowering & Reproductive": "Flowering",
+      "Grain Development": "Grain Filling",
+      "Harvest & Post-Harvest": "Harvest & Storage"
+    },
+    "statuses": {
+      "completed": "Completed",
+      "activeNow": "Active Now",
+      "activeCheck": "Active · Check Field Risk",
+      "upcomingSoon": "Starts in {{days}}d",
+      "upcomingSoonCheck": "In {{days}}d · Prepare Early",
+      "scheduled": "Scheduled · In {{days}}d",
+      "scheduledFuture": "Scheduled",
+      "pastWindow": "Earlier Window · Confirm Done"
+    },
+    "warnings": {
+      "waterDeficit": "Water deficit modeled ({{days}}d) — prioritize wetting at key stages.",
+      "heatStress": "High heat noted ({{days}}d) — avoid midday stress.",
+      "coldStress": "Cool weather noted ({{days}}d) — monitor early seedling vigor.",
+      "aerationRisk": "Excess water risk ({{days}}d) — keep surface drains clear.",
+      "sandySoil": "Sandy soil drains fast — use lighter, more frequent watering.",
+      "lowFertility": "Low nutrient tier — align basal/top-dress doses with soil test.",
+      "cropFailed": "Poor stand risk modeled — inspect germination in the field."
+    },
+    "frequencies": {
+      "daily": "daily",
+      "every_3_days": "every 3 days",
+      "weekly": "weekly",
+      "biweekly": "biweekly",
+      "stage_based": "stage-based",
+      "rainfed_only": "rainfed",
+      "as_needed": "as-needed",
+      "unknown": "scheduled"
+    },
+    "fertilizers": {
+      "none": "no added fertilizer",
+      "organic": "organic compost/manure",
+      "balanced_npk": "balanced NPK",
+      "urea_split": "split urea",
+      "custom": "custom nutrient mix",
+      "low": "low nutrient tier",
+      "standard": "standard NPK",
+      "high": "intensive NPK",
+      "unknown": "standard nutrients"
+    },
+    "activities": {
+      "pre_land_prep": {
+        "stage": "Pre-sowing",
+        "title": "Land Preparation & Tillage",
+        "action": "Plough and prepare a friable seedbed suited for {{crop}} on {{soil}} soil.",
+        "why": "Improves root aeration, water infiltration, and uniform seed contact.",
+        "method": "Contour tillage or puddling & bund repair for flooded paddy",
+        "conditions": "Soil workable (friable, not waterlogged)",
+        "benefit": "Uniform germination and deeper roots"
+      },
+      "pre_soil_test": {
+        "stage": "Pre-sowing",
+        "title": "Soil Sampling & Nutrient Check",
+        "action": "Sample topsoil (0–15 cm) to check soil pH, organic matter, and available NPK.",
+        "why": "Prevents over- or under-fertilizing and guides accurate basal doses.",
+        "method": "Zig-zag composite soil sampling for lab testing",
+        "conditions": "Dry to lightly moist soil before basal fertilizer",
+        "benefit": "Targeted nutrition without nutrient leaching"
+      },
+      "pre_levelling": {
+        "stage": "Pre-sowing",
+        "title": "Field Levelling & Bund Repair",
+        "action": "Level high/low spots and seal bunds for even {{irrigation}} water spread.",
+        "why": "Prevents dry patches and uneven ponding across the plot.",
+        "method": "Laser leveller or planker pass + bund compaction",
+        "conditions": "Clear dry field ahead of pre-sowing irrigation",
+        "benefit": "Uniform water distribution and lower runoff loss"
+      },
+      "pre_drainage": {
+        "stage": "Pre-sowing",
+        "title": "Drainage & Storm Outlet Clearing",
+        "action": "Clear perimeter drains and outlets so excess rainwater can exit safely.",
+        "why": "Protects young roots from waterlogging and oxygen stress.",
+        "method": "Clean shallow perimeter drainage channels with silt trap",
+        "conditions": "Before heavy rain or initial flood irrigation",
+        "benefit": "Reduces seedling damping-off and root hypoxia"
+      },
+      "pre_seed_window": {
+        "stage": "Pre-sowing",
+        "title": "Seed Quality & Weather Check",
+        "action": "Check germination (>85%) for {{variety}} and review 7-day rain/temperature forecast.",
+        "why": "Sowing into extreme cold or parched topsoil delays emergence.",
+        "method": "Certified seed with recommended seed-protectant treatment",
+        "conditions": "Moist top 5 cm seedbed near optimal sowing temperature",
+        "benefit": "Strong, uniform plant stand"
+      },
+      "pre_basal_plan": {
+        "stage": "Pre-sowing",
+        "title": "Basal Fertilizer Readiness",
+        "action": "Apply planned basal amendment ({{fertilizer}}) matched to your soil test.",
+        "why": "Supports early root growth without excessive soft leaf growth.",
+        "method": "Incorporate basal compost/NPK evenly ahead of seeding",
+        "conditions": "Moist topsoil before planting",
+        "benefit": "Healthy early vigor"
+      },
+      "sow_planting": {
+        "stage": "Sowing / Germination",
+        "title": "Seeding / Crop Transplanting",
+        "action": "Establish {{crop}} at recommended row/hill spacing and uniform depth.",
+        "why": "Even spacing optimizes sunlight capture and reduces crowding.",
+        "method": "Seed drill, precision planter, or line transplanting",
+        "conditions": "Moist seedbed free of surface crust or freeze",
+        "benefit": "Target plant population per square meter"
+      },
+      "sow_initial_irrig": {
+        "stage": "Germination",
+        "title": "Germination Moisture Check",
+        "action": "Give light establishment wetting ({{irrigation}}) if topsoil dries; avoid flooding dry seed.",
+        "why": "Seeds need both moisture and soil oxygen to sprout evenly.",
+        "method": "Light wetting via {{irrigation}} (or residue mulch if rainfed)",
+        "conditions": "Moist, uncrusted topsoil",
+        "benefit": "Fast, synchronized emergence"
+      },
+      "sow_stand_inspect": {
+        "stage": "Emergence",
+        "title": "Emergence Stand Inspection",
+        "action": "Walk field transects to spot germination gaps from birds, crusting, or dry patches.",
+        "why": "Early gap filling protects final plant density.",
+        "method": "Count seedlings in sample 1 m × 1 m spots",
+        "conditions": "Morning walk after full emergence",
+        "benefit": "Full uniform crop canopy"
+      },
+      "veg_irrig_sched": {
+        "stage": "Vegetative Growth",
+        "title": "Vegetative Irrigation & Root Moisture",
+        "action": "Irrigate on {{frequency}} rhythm via {{irrigation}}; skip if rain meets moisture needs.",
+        "why": "Steady moisture builds deep roots and healthy tillers/leaves.",
+        "method": "Check top 15–30 cm soil before watering",
+        "conditions": "Moderate weather; pause before heavy rain forecast",
+        "benefit": "Strong tillering and canopy cover"
+      },
+      "veg_weed_mgmt": {
+        "stage": "Vegetative / Stem Growth",
+        "title": "Critical-Period Weed Control",
+        "action": "Keep rows weed-free before canopy closure so weeds do not steal water or nutrients.",
+        "why": "Early weed competition directly cuts stem count and biomass.",
+        "method": "Mechanical inter-row weeding, rotary hoe, or cono-weeder",
+        "conditions": "Workable moist soil (or shallow paddy water for cono-weeder)",
+        "benefit": "More water and NPK reserved for the crop"
+      },
+      "veg_nutrient_pest": {
+        "stage": "Stem Elongation",
+        "title": "Top-Dressing & Pest Scouting",
+        "action": "Check leaf vigor for split N timing and inspect leaves for borers, blast, or rust.",
+        "why": "Early pest/nutrient action protects the upper leaves feeding the grain.",
+        "method": "Inspect 20 sample plants across plot; apply top-dress per soil plan",
+        "conditions": "Dry foliage for accurate pest/disease checks",
+        "benefit": "Clean, healthy canopy entering flowering"
+      },
+      "flw_critical_irrig": {
+        "stage": "Flowering",
+        "title": "Flowering Water & Heat Protection",
+        "action": "Keep root zone comfortably moist (60–80% available water) and watch heat spikes.",
+        "why": "Drought or extreme heat during flowering irreversibly cuts grain set.",
+        "method": "Timely light irrigation ahead of hot afternoons; avoid stagnation",
+        "conditions": "Avoid dry soil when daytime temperatures exceed critical heat limits",
+        "benefit": "Protects pollination and grain count"
+      },
+      "flw_health_inspect": {
+        "stage": "Flowering",
+        "title": "Panicle / Ear / Silk Inspection",
+        "action": "Check emerging panicles, spikes, or maize silks for uniform emergence and disease.",
+        "why": "Ear health at flowering sets maximum harvestable grain sites.",
+        "method": "Morning walk inspecting flowering heads across field zones",
+        "conditions": "Calm wind and dry crop canopy",
+        "benefit": "Early detection of head blight, blast, or ear pests"
+      },
+      "grn_filling_check": {
+        "stage": "Grain Filling",
+        "title": "Grain Filling Moisture & Drain Care",
+        "action": "Maintain steady root moisture through milk/dough grain fill while avoiding waterlogging.",
+        "why": "Sustained leaf function fills grains plump and improves grain weight.",
+        "method": "Moderate irrigation; drain heavy storm water within 24 hours",
+        "conditions": "Avoid saturated soil during strong winds to prevent lodging",
+        "benefit": "Higher thousand-grain weight and fewer shriveled grains"
+      },
+      "hrv_cessation": {
+        "stage": "Maturity",
+        "title": "Stop Irrigation & Check Maturity",
+        "action": "Stop irrigation 7–14 days before harvest (drain paddy) once grains reach hard dough.",
+        "why": "Promotes even grain ripening, avoids fungal rot, and firms soil for harvest.",
+        "method": "Check hard-dough grains or black-layer maturity indicator",
+        "conditions": "Dry forecast window preferred",
+        "benefit": "Cleaner threshing and zero soil compaction"
+      },
+      "hrv_harvest_storage": {
+        "stage": "Harvest",
+        "title": "Harvest, Drying & Safe Storage",
+        "action": "Harvest at peak maturity and dry clean grain thoroughly to 12–13% moisture before storage.",
+        "why": "Prevents shattering, rain sprouting, and storage mold/mycotoxins.",
+        "method": "Sun/solar drying on clean tarpaulins prior to sealed bagging",
+        "conditions": "Clear dry harvest weather",
+        "benefit": "Preserves grain weight, quality, and market value"
+      }
+    }
   }
 }

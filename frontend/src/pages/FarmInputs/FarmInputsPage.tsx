@@ -1260,6 +1260,10 @@ export const FarmInputsPage: React.FC = () => {
                       : undefined
                   }
                   polygon={landShape === 'irregular' ? polygonPts : undefined}
+                  latitude={location.latitude}
+                  longitude={location.longitude}
+                  elevationMeters={weatherQuery.data?.elevationMeters ?? location.elevationMeters}
+                  humidityPct={weatherQuery.data?.current.humidityPct}
                   soilMoisturePct={Number(initialMoisturePct) || autoSoilEstimate.estimatedSoilMoisturePct}
                   growthProgress={0.86}
                   weatherRain={(weatherQuery.data?.current.precipitationMm ?? 0) > 0.2}

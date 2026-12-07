@@ -103,3 +103,25 @@ async def get_farm_3d_state(
 ) -> dict[str, Any]:
     farm = await farm_service.get_owned_farm(db, farm_id, current_user.id)
     return await farm_service.build_farm_3d_state(db, farm)
+
+
+@router.post("/{farm_id}/activities/{activity_id}")
+async def toggle_farm_activity_completion(
+    farm_id: uuid.UUID,
+    activity_id: str,
+    completed: bool = True,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Persist farmer-confirmed cultivation activity completion separately from simulated schedule."""
+    farm = await farm_service.get_owned_farm(db, farm_id, current_user.id)
+    sci = dict(farm.scientific_params_json or {})
+    cur = [str(x) for x in (sci.get("completed_activities") or []) if x]
+    if completed and activity_id not in cur:
+        cur.append(activity_id)
+    elif not completed:
+        cur = [x for x in cur if x != activity_id]
+    sci["completed_activities"] = cur
+    farm.scientific_params_json = sci
+    await db.commit()
+    return {"farm_id": str(farm.id), "activity_id": activity_id, "completed": completed, "completed_activities": cur}

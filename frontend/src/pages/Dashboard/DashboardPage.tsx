@@ -130,7 +130,7 @@ export const DashboardPage: React.FC = () => {
 
   const [panelTab, setPanelTab] = useState<'field' | 'water'>('field');
   const [simStatus, setSimStatus] = useState<'idle' | 'demo_updated'>('idle');
-  const [showSoilLayers, setShowSoilLayers] = useState(true);
+  const [showSoilLayers, setShowSoilLayers] = useState(false);
   const [showRoots, setShowRoots] = useState(true);
   const [showIrrigation, setShowIrrigation] = useState(true);
   const [showWeatherFx, setShowWeatherFx] = useState(true);
@@ -458,6 +458,7 @@ export const DashboardPage: React.FC = () => {
                   initialMoisture === 'dry' ? 24 : initialMoisture === 'saturated' ? 88 : 58
                 }
                 showSoilSection={showSoilLayers}
+                onSoilSectionChange={setShowSoilLayers}
                 showRoots={showRoots}
                 showWater={showIrrigation}
                 weatherRain={showWeatherFx && (weatherQuery.data?.current.precipitationMm ?? 0) > 0.2}

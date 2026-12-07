@@ -176,7 +176,12 @@ async def fetch_historical_weather_span(
                 "t_min_c": round(tmin, 2),
                 "rain_mm": round(rain, 2),
                 "et0_mm": round(et0, 2),
+                "shortwave_radiation_mj": round(rad, 2) if rad is not None else None,
+                "wind_max_kmh": round(float(wind_arr[idx]), 1)
+                if idx < len(wind_arr) and wind_arr[idx] is not None
+                else None,
                 "gdd_base10": compute_daily_gdd(tmax, tmin, 10.0, 30.0),
+                "source": "historical_archive",
             }
         )
     return rows

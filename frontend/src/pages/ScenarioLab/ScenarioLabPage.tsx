@@ -18,7 +18,11 @@ import { DashboardFarmScene } from '@/components/three/DashboardFarmScene';
 import { useOpenMeteo } from '@/hooks/useOpenMeteo';
 import { DEFAULT_DEMO_FARM, useAppStore } from '@/stores/useAppStore';
 import type { IrrigationFrequency, IrrigationMethod, SoilType } from '@/types/agrotwin';
-import { CROP_VARIETIES, runDailyWaterBalanceModel } from '@/utils/cropScience';
+import {
+  computeAgronomicYieldEstimate,
+  CROP_VARIETIES,
+  runDailyWaterBalanceModel,
+} from '@/utils/cropScience';
 
 export const ScenarioLabPage: React.FC = () => {
   const { t } = useTranslation();
@@ -53,6 +57,7 @@ export const ScenarioLabPage: React.FC = () => {
     baselineFarm.cropVariety ?? CROP_VARIETIES[baselineFarm.cropType][0].label,
   );
   const [irrigationQtyMm, setIrrigationQtyMm] = useState(28);
+  const [altSowingDate, setAltSowingDate] = useState<string>(baselineFarm.sowingDate);
   const [fertilityStressPct, setFertilityStressPct] = useState(0);
   const [timelineDay, setTimelineDay] = useState(65);
   const [scenarioRan, setScenarioRan] = useState(true);
@@ -94,6 +99,7 @@ export const ScenarioLabPage: React.FC = () => {
       runDailyWaterBalanceModel(
         {
           ...baselineFarm,
+          sowingDate: altSowingDate || baselineFarm.sowingDate,
           soilType: altSoil,
           irrigationMethod: altIrrigation,
           cropVariety: altVariety,
@@ -118,6 +124,7 @@ export const ScenarioLabPage: React.FC = () => {
       ),
     [
       baselineFarm,
+      altSowingDate,
       altSoil,
       altIrrigation,
       altIrrigationFrequency,
@@ -137,10 +144,29 @@ export const ScenarioLabPage: React.FC = () => {
     ],
   );
 
+  const baseYieldEst = useMemo(
+    () => computeAgronomicYieldEstimate(baselineFarm, baselineSeries, baseTemp),
+    [baselineFarm, baselineSeries, baseTemp],
+  );
+  const altYieldEst = useMemo(
+    () => computeAgronomicYieldEstimate(
+      {
+        ...baselineFarm,
+        sowingDate: altSowingDate || baselineFarm.sowingDate,
+        soilType: altSoil,
+        irrigationMethod: altIrrigation,
+        cropVariety: altVariety,
+      },
+      altSeries,
+      baseTemp + tempShiftC,
+    ),
+    [baselineFarm, altSowingDate, altSoil, altIrrigation, altVariety, altSeries, baseTemp, tempShiftC],
+  );
+
   const baseEnd = baselineSeries[baselineSeries.length - 1];
   const altEnd = altSeries[altSeries.length - 1];
-  const baseWaterTotal = baselineSeries.reduce((s, d) => s + d.irrigationMm, 0);
-  const altWaterTotal = altSeries.reduce((s, d) => s + d.irrigationMm, 0);
+  const baseWaterTotal = baselineSeries.reduce((s, d) => s + d.etMm, 0);
+  const altWaterTotal = altSeries.reduce((s, d) => s + d.etMm, 0);
 
   const compareChart = [
     {
@@ -443,6 +469,16 @@ export const ScenarioLabPage: React.FC = () => {
               </label>
 
               <label>
+                <span className="font-semibold text-[#D4A373]">Alternative Sowing Date</span>
+                <input
+                  type="date"
+                  value={altSowingDate}
+                  onChange={(e) => setAltSowingDate(e.target.value)}
+                  className="mt-1.5 w-full rounded-xl border border-[#FEFAE0]/20 bg-[#0F1413] px-3 py-2 text-xs text-[#FEFAE0]"
+                />
+              </label>
+
+              <label>
                 <span className="font-semibold text-[#D4A373]">
                   Synchronized Timeline (Day {timelineDay})
                 </span>
@@ -500,6 +536,10 @@ export const ScenarioLabPage: React.FC = () => {
                 hectares={baselineFarm.landArea.hectares}
                 dimensions={baselineFarm.dimensions}
                 polygon={baselineFarm.polygon}
+                latitude={baselineFarm.location.latitude}
+                longitude={baselineFarm.location.longitude}
+                elevationMeters={weatherQuery.data?.elevationMeters ?? baselineFarm.location.elevationMeters}
+                humidityPct={weatherQuery.data?.current.humidityPct}
                 growthProgress={timelineDay / Math.max(1, baselineSeries.length - 1)}
                 soilMoisturePct={baselineSeries[timelineDay]?.soilMoisturePct}
                 stressLevel={baselineSeries[timelineDay]?.waterStressIndex}
@@ -525,6 +565,10 @@ export const ScenarioLabPage: React.FC = () => {
                 hectares={baselineFarm.landArea.hectares}
                 dimensions={baselineFarm.dimensions}
                 polygon={baselineFarm.polygon}
+                latitude={baselineFarm.location.latitude}
+                longitude={baselineFarm.location.longitude}
+                elevationMeters={weatherQuery.data?.elevationMeters ?? baselineFarm.location.elevationMeters}
+                humidityPct={altHumidityPct}
                 growthProgress={timelineDay / Math.max(1, altSeries.length - 1)}
                 soilMoisturePct={altSeries[timelineDay]?.soilMoisturePct}
                 stressLevel={altSeries[timelineDay]?.waterStressIndex}
@@ -540,12 +584,32 @@ export const ScenarioLabPage: React.FC = () => {
             </section>
           </div>
 
-          {/* Comparison Chart */}
+          {/* Baseline vs Alternative Quantitative Yield, Water & Stress Comparison */}
           <section className="agro-glass-dark mt-6 rounded-[28px] p-6">
             <h2 className="font-serif-editorial text-2xl text-[#FEFAE0]">
-              Baseline vs Alternative Water & Biomass Comparison (Demo Model)
+              Scenario Impact Comparison (Does Not Modify Actual Weather or Farm Profile)
             </h2>
-            <div className="mt-4 h-64 w-full">
+            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6 text-xs">
+              {[
+                { label: 'Est. Yield (t/ha)', base: `${baseYieldEst.estimatedYieldTonnesPerHa.toFixed(2)}`, alt: `${altYieldEst.estimatedYieldTonnesPerHa.toFixed(2)}` },
+                { label: 'Total Production (t)', base: `${baseYieldEst.estimatedTotalProductionTonnes.toFixed(2)}`, alt: `${altYieldEst.estimatedTotalProductionTonnes.toFixed(2)}` },
+                { label: 'Harvest Date', base: baseYieldEst.estimatedHarvestDate || '—', alt: altYieldEst.estimatedHarvestDate || '—' },
+                { label: 'Season ET Water (mm)', base: `${Math.round(baseWaterTotal)}`, alt: `${Math.round(altWaterTotal)}` },
+                { label: 'Final Biomass (kg/ha)', base: `${baseEnd?.biomassKgHa ?? 0}`, alt: `${altEnd?.biomassKgHa ?? 0}` },
+                {
+                  label: 'Mean Water Stress',
+                  base: `${Math.round((baselineSeries.reduce((s, d) => s + d.waterStressIndex, 0) / Math.max(baselineSeries.length, 1)) * 100)}%`,
+                  alt: `${Math.round((altSeries.reduce((s, d) => s + d.waterStressIndex, 0) / Math.max(altSeries.length, 1)) * 100)}%`,
+                },
+              ].map((row) => (
+                <div key={row.label} className="rounded-xl border border-[#FEFAE0]/10 bg-[#151D1A]/85 p-3">
+                  <span className="text-[10px] text-[#9EB8AA]">{row.label}</span>
+                  <p className="mt-1 text-xs text-[#9EB8AA]">Base: <strong className="text-[#FEFAE0]">{row.base}</strong></p>
+                  <p className="text-xs text-[#D4A373]">Alt: <strong>{row.alt}</strong></p>
+                </div>
+              ))}
+            </div>
+            <div className="mt-5 h-64 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={compareChart}>
                   <CartesianGrid stroke="rgba(254,250,224,0.08)" />

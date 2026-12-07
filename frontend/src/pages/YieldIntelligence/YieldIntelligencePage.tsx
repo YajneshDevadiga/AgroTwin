@@ -9,6 +9,8 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import {
+  Area,
+  AreaChart,
   Bar,
   BarChart,
   CartesianGrid,
@@ -69,7 +71,7 @@ export const YieldIntelligencePage: React.FC = () => {
   }, []);
 
   // Immediate physics-based FAO-56 agronomic yield estimate derived from active farm inputs + Open-Meteo weather
-  const agronomicEstimate = useMemo(() => {
+  const { yieldSeries, agronomicEstimate } = useMemo(() => {
     const tempBase = weatherQuery.data?.current.temperatureC ?? 25;
     const rainBase = weatherQuery.data?.daily[0]?.precipitationMm ?? 2.2;
     const et0Base = weatherQuery.data?.daily[0]?.et0Mm ?? 4.2;
@@ -93,8 +95,39 @@ export const YieldIntelligencePage: React.FC = () => {
       rainBase,
       et0Base,
     );
-    return computeAgronomicYieldEstimate(activeFarm, series, tempBase);
+    return {
+      yieldSeries: series,
+      agronomicEstimate: computeAgronomicYieldEstimate(activeFarm, series, tempBase),
+    };
   }, [activeFarm, weatherQuery.data]);
+
+  const yieldBenchmarkData = useMemo(() => {
+    const rows = [
+      {
+        label: 'Low Bound',
+        yieldTHa: Number((agronomicEstimate.confidenceLowKgPerHa / 1000).toFixed(2)),
+        fill: '#64748B',
+      },
+      {
+        label: 'FAO-56 Est.',
+        yieldTHa: agronomicEstimate.estimatedYieldTonnesPerHa,
+        fill: '#52B788',
+      },
+      {
+        label: 'High Bound',
+        yieldTHa: Number((agronomicEstimate.confidenceHighKgPerHa / 1000).toFixed(2)),
+        fill: '#95D5B2',
+      },
+    ];
+    if (latestResult) {
+      rows.splice(2, 0, {
+        label: latestResult.modelName === 'xgboost' ? 'XGBoost ML' : 'RF ML',
+        yieldTHa: Number((latestResult.estimatedYieldKgPerHa / 1000).toFixed(2)),
+        fill: '#D4A373',
+      });
+    }
+    return rows;
+  }, [agronomicEstimate, latestResult]);
 
   const handlePredict = async () => {
     if (isGuestUser) {
@@ -343,6 +376,72 @@ export const YieldIntelligencePage: React.FC = () => {
                       ))}
                     </Bar>
                   </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </section>
+          </div>
+
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            <section className="agro-glass-dark rounded-[30px] p-6">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#D4A373]">
+                Yield Range &amp; Benchmark (t/ha)
+              </span>
+              <h2 className="font-serif-editorial mt-0.5 text-2xl text-[#FEFAE0]">
+                Estimated Yield Confidence Band
+              </h2>
+              <div className="mt-4 h-60 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={yieldBenchmarkData} margin={{ left: 4, right: 16 }}>
+                    <CartesianGrid stroke="rgba(254,250,224,0.08)" vertical={false} />
+                    <XAxis dataKey="label" stroke="#9EB8AA" fontSize={11} />
+                    <YAxis stroke="#9EB8AA" fontSize={11} unit=" t/ha" />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: '#131917',
+                        borderColor: '#D4A373',
+                        borderRadius: '12px',
+                      }}
+                    />
+                    <Bar dataKey="yieldTHa" name="Yield (t/ha)" radius={[8, 8, 0, 0]}>
+                      {yieldBenchmarkData.map((item) => (
+                        <Cell key={item.label} fill={item.fill} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </section>
+
+            <section className="agro-glass-dark rounded-[30px] p-6">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#74C69D]">
+                Sowing-to-Harvest Trajectory
+              </span>
+              <h2 className="font-serif-editorial mt-0.5 text-2xl text-[#FEFAE0]">
+                Seasonal Yield Accumulation (t/ha)
+              </h2>
+              <div className="mt-4 h-60 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={yieldSeries} margin={{ left: 4, right: 16 }}>
+                    <CartesianGrid stroke="rgba(254,250,224,0.08)" />
+                    <XAxis dataKey="date" stroke="#9EB8AA" fontSize={10} />
+                    <YAxis stroke="#9EB8AA" fontSize={11} unit=" t/ha" />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: '#131917',
+                        borderColor: '#D4A373',
+                        borderRadius: '12px',
+                      }}
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="dailyYieldEstimateTHa"
+                      name="Projected Yield (t/ha)"
+                      stroke="#D4A373"
+                      fill="#D4A373"
+                      fillOpacity={0.22}
+                      strokeWidth={2}
+                    />
+                  </AreaChart>
                 </ResponsiveContainer>
               </div>
             </section>

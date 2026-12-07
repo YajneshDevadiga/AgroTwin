@@ -238,6 +238,11 @@ export const farmService = {
   remove: (id: string) =>
     request<{ ok: boolean }>(`/farms/${id}`, { method: 'DELETE' }),
   get3dState: (id: string) => request<Record<string, unknown>>(`/farms/${id}/3d-state`),
+  toggleActivityCompletion: (farmId: string, activityId: string, completed: boolean) =>
+    request<{ farm_id: string; activity_id: string; completed: boolean; completed_activities: string[] }>(
+      `/farms/${farmId}/activities/${encodeURIComponent(activityId)}?completed=${completed ? 'true' : 'false'}`,
+      { method: 'POST' },
+    ),
 };
 
 export const locationService = {
@@ -299,7 +304,10 @@ export const weatherService = {
 };
 
 export const simulationService = {
-  run: (farmId: string, options?: { waterSupplyMm?: number; persistWaterSupply?: boolean }) =>
+  run: (
+    farmId: string,
+    options?: { waterSupplyMm?: number; effectiveDayIndex?: number; persistWaterSupply?: boolean },
+  ) =>
     request<SimulationOutputs>('/simulation/run', {
       method: 'POST',
       body: JSON.stringify({
@@ -307,7 +315,8 @@ export const simulationService = {
         ...(options?.waterSupplyMm !== undefined
           ? {
               water_supply_mm: options.waterSupplyMm,
-              persist_water_supply: options.persistWaterSupply ?? true,
+              effective_day_index: options.effectiveDayIndex ?? 1,
+              persist_water_supply: options.persistWaterSupply ?? false,
             }
           : {}),
       }),

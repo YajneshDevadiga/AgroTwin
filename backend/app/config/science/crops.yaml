@@ -30,7 +30,11 @@ crops:
       t_opt_min_c: 22.0
       t_opt_max_c: 32.0
       heat_stress_c: 35.0
+      flower_heat_c: 34.0
       cold_injury_c: 12.0
+      germ_min_temp_c: 14.0
+      germ_min_moisture_frac: 0.28
+      crop_water_req_mm: [950, 1450]
     fao56_kc:
       kc_ini: 1.05
       kc_mid: 1.20
@@ -42,6 +46,12 @@ crops:
         reproductive: 0.23
         maturity: 0.14
         harvest: 0.06
+      ky_stages:
+        germination: 0.80
+        vegetative: 1.00
+        flowering: 1.50
+        grain_filling: 1.15
+        maturity: 0.40
     aquacrop:
       wp_normalized_g_m2: 19.0
       hi0: 0.48
@@ -93,7 +103,11 @@ crops:
       t_opt_min_c: 15.0
       t_opt_max_c: 24.0
       heat_stress_c: 31.0
+      flower_heat_c: 30.0
       cold_injury_c: -4.0
+      germ_min_temp_c: 4.0
+      germ_min_moisture_frac: 0.22
+      crop_water_req_mm: [420, 650]
     fao56_kc:
       kc_ini: 0.35
       kc_mid: 1.15
@@ -105,6 +119,12 @@ crops:
         reproductive: 0.24
         maturity: 0.15
         harvest: 0.07
+      ky_stages:
+        germination: 0.70
+        vegetative: 0.90
+        flowering: 1.40
+        grain_filling: 1.20
+        maturity: 0.35
     aquacrop:
       wp_normalized_g_m2: 15.0
       hi0: 0.48
@@ -156,7 +176,11 @@ crops:
       t_opt_min_c: 20.0
       t_opt_max_c: 30.0
       heat_stress_c: 35.0
+      flower_heat_c: 34.0
       cold_injury_c: 6.0
+      germ_min_temp_c: 10.0
+      germ_min_moisture_frac: 0.24
+      crop_water_req_mm: [500, 800]
     fao56_kc:
       kc_ini: 0.35
       kc_mid: 1.20
@@ -168,6 +192,12 @@ crops:
         reproductive: 0.25
         maturity: 0.14
         harvest: 0.07
+      ky_stages:
+        germination: 0.75
+        vegetative: 0.95
+        flowering: 1.65
+        grain_filling: 1.25
+        maturity: 0.40
     aquacrop:
       wp_normalized_g_m2: 33.7
       hi0: 0.50

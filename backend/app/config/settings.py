@@ -91,6 +91,7 @@ class Settings(BaseSettings):
 
     LLM_PROVIDER: Literal["disabled", "gemini", "openai"] = "disabled"
     GEMINI_API_KEY: str = ""
+    GEMINI_MODEL: str = "gemini-2.5-flash"
     OPENAI_API_KEY: str = ""
 
     # Hybrid Plant Disease Vision AI Configuration

@@ -120,7 +120,7 @@ export const App: React.FC = () => {
     <QueryClientProvider client={queryClient}>
       <BackendSessionBootstrap />
       <MotionConfig reducedMotion="user">
-        <BrowserRouter>
+        <BrowserRouter basename={import.meta.env.BASE_URL}>
           <Suspense
             fallback={
               <div className="flex min-h-screen items-center justify-center bg-[#14251B] font-manrope text-sm text-[#FEFAE0]">

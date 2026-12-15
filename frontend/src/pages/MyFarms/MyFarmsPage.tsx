@@ -14,11 +14,12 @@ import { DashboardTopNav } from '@/components/navigation/DashboardTopNav';
 import { FloatingVerticalToolbar } from '@/components/navigation/FloatingVerticalToolbar';
 import { farmService } from '@/services/api';
 import { useAppStore } from '@/stores/useAppStore';
+import { resolvePublicAsset } from '@/utils/assets';
 
 const CROP_IMAGES: Record<'rice' | 'wheat' | 'maize', string> = {
-  rice: '/assets/photographs/crop-rice.jpg',
-  wheat: '/assets/photographs/crop-wheat.jpg',
-  maize: '/assets/photographs/crop-maize.jpg',
+  rice: resolvePublicAsset('/assets/photographs/crop-rice.jpg'),
+  wheat: resolvePublicAsset('/assets/photographs/crop-wheat.jpg'),
+  maize: resolvePublicAsset('/assets/photographs/crop-maize.jpg'),
 };
 
 export const MyFarmsPage: React.FC = () => {
@@ -32,7 +33,7 @@ export const MyFarmsPage: React.FC = () => {
   return (
     <div className="relative min-h-screen w-full overflow-x-hidden bg-[#0F1413] text-[#FAF9F6]">
       <img
-        src="/assets/photographs/hero-golden-wheat.jpg"
+        src={resolvePublicAsset('/assets/photographs/hero-golden-wheat.jpg')}
         alt="Agricultural fields backdrop"
         className="fixed inset-0 h-full w-full object-cover"
       />

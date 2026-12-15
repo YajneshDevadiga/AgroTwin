@@ -28,6 +28,7 @@ import {
 } from '@/hooks/useOpenMeteo';
 import { farmService } from '@/services/api';
 import { DEFAULT_DEMO_FARM, useAppStore } from '@/stores/useAppStore';
+import { resolvePublicAsset } from '@/utils/assets';
 import type {
   AdvancedScientificParams,
   FertilizerApplication,
@@ -53,19 +54,19 @@ const CROP_CARDS: Array<{ id: SupportedCrop; name: string; image: string; detail
   {
     id: 'rice',
     name: 'Rice (Paddy)',
-    image: '/assets/crop-blocks/rice-farm.webp',
+    image: resolvePublicAsset('/assets/crop-blocks/rice-farm.webp'),
     detail: 'Supports flooded, AWD & rainfed paddy systems.',
   },
   {
     id: 'wheat',
     name: 'Wheat',
-    image: '/assets/crop-blocks/wheat-farm.webp',
+    image: resolvePublicAsset('/assets/crop-blocks/wheat-farm.webp'),
     detail: 'Calibrated for grain-fill and thermal GDD curves.',
   },
   {
     id: 'maize',
     name: 'Maize',
-    image: '/assets/crop-blocks/maize-farm.webp',
+    image: resolvePublicAsset('/assets/crop-blocks/maize-farm.webp'),
     detail: 'Organized crop rows, raised beds & water furrows.',
   },
 ];
@@ -440,7 +441,7 @@ export const FarmInputsPage: React.FC = () => {
   return (
     <div className="relative min-h-screen w-full overflow-x-hidden bg-[#0F1413] text-[#FAF9F6]">
       <img
-        src="/assets/photographs/editorial-sustainable-field.jpg"
+        src={resolvePublicAsset('/assets/photographs/editorial-sustainable-field.jpg')}
         alt="Sustainable agricultural crop rows"
         className="fixed inset-0 h-full w-full object-cover"
       />

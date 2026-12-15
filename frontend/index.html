@@ -4,8 +4,23 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>AgroTwin — Your Land. Your Digital Twin. Your Future.</title>
-    <link rel="icon" type="image/png" sizes="32x32" href="/assets/brand/favicon-32x32.png" />
-    <link rel="apple-touch-icon" href="/assets/brand/app-icon.png" />
+    <link rel="icon" type="image/png" sizes="32x32" href="%BASE_URL%assets/brand/favicon-32x32.png" />
+    <link rel="apple-touch-icon" href="%BASE_URL%assets/brand/app-icon.png" />
+    <script>
+      // Restore clean client-side route rewritten by GitHub Pages 404.html fallback.
+      (function (l) {
+        if (l.search && l.search[1] === '/') {
+          var decoded = l.search
+            .slice(1)
+            .split('&')
+            .map(function (s) {
+              return s.replace(/~and~/g, '&');
+            })
+            .join('?');
+          window.history.replaceState(null, '', l.pathname.slice(0, -1) + decoded + l.hash);
+        }
+      })(window.location);
+    </script>
     <meta
       name="description"
       content="AgroTwin is an AI-powered agricultural decision-support platform combining multi-crop yield prediction, leaf disease detection, and interactive 3D digital twin simulation for rice, wheat, and maize."

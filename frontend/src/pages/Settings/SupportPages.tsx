@@ -14,7 +14,9 @@ import {
 import { DashboardTopNav } from '@/components/navigation/DashboardTopNav';
 import { FloatingVerticalToolbar } from '@/components/navigation/FloatingVerticalToolbar';
 import { LanguageSwitcher } from '@/components/common/LanguageSwitcher';
+import { API_BASE_URL, IS_LOCALHOST_API_DEFAULT } from '@/services/api';
 import { useAppStore } from '@/stores/useAppStore';
+import { resolvePublicAsset } from '@/utils/assets';
 
 const BackdropShell: React.FC<{ title: string; subtitle: string; children: React.ReactNode }> = ({
   title,
@@ -23,7 +25,7 @@ const BackdropShell: React.FC<{ title: string; subtitle: string; children: React
 }) => (
   <div className="relative min-h-screen w-full overflow-x-hidden bg-[#0F1413] text-[#FAF9F6]">
     <img
-      src="/assets/photographs/sunset-mountain-farm.jpg"
+      src={resolvePublicAsset('/assets/photographs/sunset-mountain-farm.jpg')}
       alt="AgroTwin agricultural landscape"
       className="fixed inset-0 h-full w-full object-cover"
     />
@@ -139,9 +141,14 @@ export const SettingsPage: React.FC = () => (
       </div>
       <div className="border-t border-[#FEFAE0]/15 pt-4">
         <p className="font-bold text-[#D4A373]">Configured FastAPI Endpoint</p>
-        <p className="mt-1 font-mono text-[11px] text-[#FEFAE0]/80">
-          {import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000/api/v1'}
-        </p>
+        <p className="mt-1 font-mono text-[11px] text-[#FEFAE0]/80">{API_BASE_URL}</p>
+        {IS_LOCALHOST_API_DEFAULT && (
+          <p className="mt-1.5 text-[11px] text-[#FEFAE0]/65">
+            Set the <code className="font-mono text-[#D4A373]">VITE_API_BASE_URL</code> repository
+            variable in GitHub Actions to connect this hosted frontend to your deployed FastAPI
+            backend.
+          </p>
+        )}
       </div>
     </div>
   </BackdropShell>
@@ -153,17 +160,17 @@ export const CropLibraryPage: React.FC = () => (
       {[
         {
           name: 'Rice (Oryza sativa)',
-          img: '/assets/photographs/crop-rice.jpg',
+          img: resolvePublicAsset('/assets/photographs/crop-rice.jpg'),
           info: 'Optimal pH 5.5–7.0 · Flooded or AWD water management · Blast & Brown Spot screening.',
         },
         {
           name: 'Wheat (Triticum aestivum)',
-          img: '/assets/photographs/crop-wheat.jpg',
+          img: resolvePublicAsset('/assets/photographs/crop-wheat.jpg'),
           info: 'Cool vegetative phase · Loamy soil preference · Yellow/Leaf Rust diagnostics.',
         },
         {
           name: 'Maize (Zea mays)',
-          img: '/assets/photographs/crop-maize.jpg',
+          img: resolvePublicAsset('/assets/photographs/crop-maize.jpg'),
           info: 'High solar demand · Drip or furrow irrigation · Northern Corn Leaf Blight screening.',
         },
       ].map((c) => (

@@ -35,6 +35,7 @@ import { FloatingPillNav } from '@/components/navigation/FloatingPillNav';
 import { AgroTwinLogo } from '@/components/common/AgroTwinLogo';
 import { MiniFarmTerrain } from '@/components/three/MiniFarmTerrain';
 import { contactService } from '@/services/api';
+import { resolvePublicAsset } from '@/utils/assets';
 import type { SupportedCrop } from '@/types/agrotwin';
 
 const CROP_DATA: Array<{
@@ -49,7 +50,7 @@ const CROP_DATA: Array<{
     id: 'rice',
     name: 'Rice (Paddy)',
     scientific: 'Oryza sativa',
-    image: '/assets/photographs/crop-rice.jpg',
+    image: resolvePublicAsset('/assets/photographs/crop-rice.jpg'),
     focus: 'Water-balance modeling, alternate wetting & drying, blast and sheath blight leaf diagnostics.',
     cycle: '110–145 days',
   },
@@ -57,7 +58,7 @@ const CROP_DATA: Array<{
     id: 'wheat',
     name: 'Wheat',
     scientific: 'Triticum aestivum',
-    image: '/assets/photographs/crop-wheat.jpg',
+    image: resolvePublicAsset('/assets/photographs/crop-wheat.jpg'),
     focus: 'Growing degree days tracking, rust & leaf spot recognition, grain-fill yield estimation.',
     cycle: '120–150 days',
   },
@@ -65,7 +66,7 @@ const CROP_DATA: Array<{
     id: 'maize',
     name: 'Maize',
     scientific: 'Zea mays',
-    image: '/assets/photographs/crop-maize.jpg',
+    image: resolvePublicAsset('/assets/photographs/crop-maize.jpg'),
     focus: 'Row-geometry canopy growth, northern corn leaf blight screening, irrigation stress curves.',
     cycle: '95–125 days',
   },
@@ -150,7 +151,7 @@ export const HomePage: React.FC = () => {
       >
         {/* Full-screen golden wheat field photography */}
         <img
-          src="/assets/photographs/hero-golden-wheat.jpg"
+          src={resolvePublicAsset('/assets/photographs/hero-golden-wheat.jpg')}
           alt="Sunlit golden wheat field stretching across rolling agricultural hills"
           className="absolute inset-0 h-full w-full object-cover object-center"
         />
@@ -204,7 +205,7 @@ export const HomePage: React.FC = () => {
 
                 <div className="mt-4 overflow-hidden rounded-2xl border border-[#344E41]/10">
                   <img
-                    src="/assets/photographs/editorial-sustainable-field.jpg"
+                    src={resolvePublicAsset('/assets/photographs/editorial-sustainable-field.jpg')}
                     alt="Lush sustainable crop rows in warm morning sunlight"
                     className="h-44 w-full object-cover transition-transform duration-500 hover:scale-[1.03]"
                   />
@@ -238,7 +239,7 @@ export const HomePage: React.FC = () => {
               className="relative min-h-[460px] overflow-hidden rounded-[28px] border border-[#FEFAE0]/25 shadow-2xl lg:col-span-4"
             >
               <img
-                src="/assets/photographs/farmer-portrait.jpg"
+                src={resolvePublicAsset('/assets/photographs/farmer-portrait.jpg')}
                 alt="Farmer smiling while inspecting healthy crop stalks in sunlight"
                 className="absolute inset-0 h-full w-full object-cover object-top"
               />

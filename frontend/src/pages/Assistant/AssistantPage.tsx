@@ -6,6 +6,7 @@ import { DashboardTopNav } from '@/components/navigation/DashboardTopNav';
 import { FloatingVerticalToolbar } from '@/components/navigation/FloatingVerticalToolbar';
 import { assistantService, extractErrorMessage } from '@/services/api';
 import { DEFAULT_DEMO_FARM, useAppStore } from '@/stores/useAppStore';
+import { resolvePublicAsset } from '@/utils/assets';
 
 interface ChatMessage {
   id: string;
@@ -101,7 +102,7 @@ export const AssistantPage: React.FC = () => {
   return (
     <div className="relative min-h-screen w-full overflow-x-hidden bg-[#0F1413] text-[#FAF9F6]">
       <img
-        src="/assets/photographs/sunset-mountain-farm.jpg"
+        src={resolvePublicAsset('/assets/photographs/sunset-mountain-farm.jpg')}
         alt="AgroTwin AI assistant backdrop"
         className="fixed inset-0 h-full w-full object-cover"
       />

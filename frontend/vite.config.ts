@@ -3,7 +3,10 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import path from 'path';
 
-export default defineConfig({
+export default defineConfig(({ command, isPreview }) => ({
+  base:
+    process.env.VITE_BASE_PATH ??
+    (command === 'build' || isPreview ? '/AgroTwin/' : '/'),
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
@@ -21,4 +24,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));

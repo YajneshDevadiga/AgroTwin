@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { GuestRestrictionPrompt } from '@/components/common/GuestRestrictionPrompt';
 import { DashboardTopNav } from '@/components/navigation/DashboardTopNav';
+import { resolvePublicAsset } from '@/utils/assets';
 import { FloatingVerticalToolbar } from '@/components/navigation/FloatingVerticalToolbar';
 import { ApiServiceError, diseaseService, extractErrorMessage } from '@/services/api';
 import { DEFAULT_DEMO_FARM, useAppStore } from '@/stores/useAppStore';
@@ -391,7 +392,7 @@ export const DiseaseDetectionPage: React.FC = () => {
   return (
     <div className="relative min-h-screen w-full overflow-x-hidden bg-[#0F1413] text-[#FAF9F6]">
       <img
-        src="/assets/photographs/editorial-sustainable-field.jpg"
+        src={resolvePublicAsset('/assets/photographs/editorial-sustainable-field.jpg')}
         alt="Crop field background"
         className="fixed inset-0 h-full w-full object-cover"
       />

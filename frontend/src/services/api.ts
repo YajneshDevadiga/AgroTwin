@@ -10,8 +10,14 @@ import type {
   YieldPredictionResponse,
 } from '@/types/agrotwin';
 
-const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000/api/v1';
+const rawApiBase = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim();
+
+export const API_BASE_URL =
+  rawApiBase && rawApiBase.length > 0
+    ? rawApiBase.replace(/\/+$/, '')
+    : 'http://localhost:8000/api/v1';
+
+export const IS_LOCALHOST_API_DEFAULT = !rawApiBase;
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

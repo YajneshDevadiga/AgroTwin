@@ -17,6 +17,7 @@ import { FloatingVerticalToolbar } from '@/components/navigation/FloatingVertica
 import { DashboardFarmScene } from '@/components/three/DashboardFarmScene';
 import { useOpenMeteo } from '@/hooks/useOpenMeteo';
 import { DEFAULT_DEMO_FARM, useAppStore } from '@/stores/useAppStore';
+import { resolvePublicAsset } from '@/utils/assets';
 import type { IrrigationFrequency, IrrigationMethod, SoilType } from '@/types/agrotwin';
 import {
   computeAgronomicYieldEstimate,
@@ -213,7 +214,7 @@ export const ScenarioLabPage: React.FC = () => {
   return (
     <div className="relative min-h-screen w-full overflow-x-hidden bg-[#0F1413] text-[#FAF9F6]">
       <img
-        src="/assets/photographs/sunset-mountain-farm.jpg"
+        src={resolvePublicAsset('/assets/photographs/sunset-mountain-farm.jpg')}
         alt="Scenario comparison backdrop"
         className="fixed inset-0 h-full w-full object-cover"
       />

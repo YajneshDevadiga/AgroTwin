@@ -25,6 +25,7 @@ import { DashboardFarmScene } from '@/components/three/DashboardFarmScene';
 import { YieldSpotlightCard } from '@/components/common/YieldSpotlightCard';
 import { describeWmoCode, useOpenMeteo } from '@/hooks/useOpenMeteo';
 import { DEFAULT_DEMO_FARM, useAppStore } from '@/stores/useAppStore';
+import { resolvePublicAsset } from '@/utils/assets';
 import type {
   FertilizerApplication,
   GlobalLocation,
@@ -206,28 +207,28 @@ export const DashboardPage: React.FC = () => {
     {
       title: t('dashboard.cardDigitalTwinTitle'),
       subtitle: t('dashboard.cardDigitalTwinSub'),
-      image: `/assets/crop-blocks/${cropType}-farm.webp`,
+      image: resolvePublicAsset(`/assets/crop-blocks/${cropType}-farm.webp`),
       to: '/digital-twin',
       icon: Layers,
     },
     {
       title: t('dashboard.cardYieldTitle'),
       subtitle: t('dashboard.cardYieldSub'),
-      image: '/assets/photographs/crop-wheat.jpg',
+      image: resolvePublicAsset('/assets/photographs/crop-wheat.jpg'),
       to: '/yield',
       icon: TrendingUp,
     },
     {
       title: t('dashboard.cardDiseaseTitle'),
       subtitle: t('dashboard.cardDiseaseSub'),
-      image: '/assets/photographs/crop-maize.jpg',
+      image: resolvePublicAsset('/assets/photographs/crop-maize.jpg'),
       to: '/disease-detection',
       icon: ScanLine,
     },
     {
       title: t('dashboard.cardScenarioTitle'),
       subtitle: t('dashboard.cardScenarioSub'),
-      image: '/assets/photographs/crop-rice.jpg',
+      image: resolvePublicAsset('/assets/photographs/crop-rice.jpg'),
       to: '/scenario-lab',
       icon: FlaskConical,
     },
@@ -236,7 +237,7 @@ export const DashboardPage: React.FC = () => {
   return (
     <div className="relative min-h-screen w-full overflow-x-hidden bg-[#0F1413] text-[#FAF9F6]">
       <img
-        src="/assets/photographs/sunset-mountain-farm.jpg"
+        src={resolvePublicAsset('/assets/photographs/sunset-mountain-farm.jpg')}
         alt="Golden sunset over rolling agricultural fields and distant mountains"
         className="fixed inset-0 h-full w-full object-cover object-center"
       />

@@ -44,6 +44,7 @@ import {
 } from '@/hooks/useOpenMeteo';
 import { farmService, reportService, simulationService, yieldService } from '@/services/api';
 import { DEFAULT_DEMO_FARM, useAppStore } from '@/stores/useAppStore';
+import { resolvePublicAsset } from '@/utils/assets';
 import type {
   CultivationActivityItem,
   SimulationOutputs,
@@ -860,7 +861,7 @@ export const DigitalTwinPage: React.FC = () => {
   return (
     <div className="relative min-h-screen w-full overflow-x-hidden bg-[#0F1413] text-[#FAF9F6]">
       <img
-        src="/assets/photographs/sunset-mountain-farm.jpg"
+        src={resolvePublicAsset('/assets/photographs/sunset-mountain-farm.jpg')}
         alt="Digital Twin Studio agricultural horizon"
         className="fixed inset-0 h-full w-full object-cover"
       />

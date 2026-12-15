@@ -1,10 +1,11 @@
 import React from 'react';
 import type { SupportedCrop } from '@/types/agrotwin';
+import { resolvePublicAsset } from '@/utils/assets';
 
 export const CROP_BLOCK_WEBP: Record<SupportedCrop, string> = {
-  rice: '/assets/crop-blocks/rice-farm.webp',
-  wheat: '/assets/crop-blocks/wheat-farm.webp',
-  maize: '/assets/crop-blocks/maize-farm.webp',
+  rice: resolvePublicAsset('/assets/crop-blocks/rice-farm.webp'),
+  wheat: resolvePublicAsset('/assets/crop-blocks/wheat-farm.webp'),
+  maize: resolvePublicAsset('/assets/crop-blocks/maize-farm.webp'),
 };
 
 interface Props {

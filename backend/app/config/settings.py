@@ -54,7 +54,11 @@ class Settings(BaseSettings):
     COOKIE_DOMAIN: str | None = None
 
     ALLOWED_ORIGINS: list[str] = Field(
-        default_factory=lambda: ["http://localhost:5173", "http://127.0.0.1:5173"]
+        default_factory=lambda: [
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
+            "https://pranam4.github.io",
+        ]
     )
 
     # Database: PostgreSQL+PostGIS in production/Docker; local SQLite only for isolated dev/test

@@ -22,6 +22,7 @@ import { LanguageSwitcher } from '@/components/common/LanguageSwitcher';
 import { WORLDWIDE_COUNTRY_CODES } from '@/data/countryCodes';
 import { authService, extractErrorMessage, farmService } from '@/services/api';
 import { useAppStore } from '@/stores/useAppStore';
+import { resolvePublicAsset } from '@/utils/assets';
 
 type AuthView = 'login' | 'signup' | 'forgot' | 'reset_confirm';
 
@@ -313,7 +314,7 @@ export const LoginPage: React.FC = () => {
     <div className="relative min-h-screen w-full overflow-x-hidden bg-[#0F1413] text-[#FAF9F6]">
       {/* Full-screen sunrise agricultural terraced landscape */}
       <img
-        src="/assets/photographs/sunrise-terraced-fields.jpg"
+        src={resolvePublicAsset('/assets/photographs/sunrise-terraced-fields.jpg')}
         alt="Sunrise over lush green terraced agricultural fields"
         className="absolute inset-0 h-full w-full object-cover object-center"
       />

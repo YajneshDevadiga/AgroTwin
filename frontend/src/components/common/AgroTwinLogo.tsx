@@ -1,4 +1,5 @@
 import React from 'react';
+import { resolvePublicAsset } from '@/utils/assets';
 
 interface AgroTwinLogoProps {
   className?: string;
@@ -32,7 +33,7 @@ export const AgroTwinLogo: React.FC<AgroTwinLogoProps> = ({
     return (
       <span className={`inline-flex flex-col items-center select-none ${className}`}>
         <img
-          src="/assets/brand/agrotwin-logo-full.png"
+          src={resolvePublicAsset('/assets/brand/agrotwin-logo-full.png')}
           alt="AgroTwin — Your Land. Your Digital Twin. Your Future."
           className={size === 'lg' ? 'h-24 w-auto' : 'h-16 w-auto'}
         />
@@ -49,7 +50,7 @@ export const AgroTwinLogo: React.FC<AgroTwinLogoProps> = ({
       }`}
     >
       <img
-        src="/assets/brand/logo-symbol.png"
+        src={resolvePublicAsset('/assets/brand/logo-symbol.png')}
         alt={showWordmark ? '' : 'AgroTwin'}
         aria-hidden={showWordmark}
         className={`${imgHeight} object-contain ${isMono ? 'grayscale contrast-125' : ''}`}

@@ -92,11 +92,26 @@ def analyze_with_online_vision(
                 response_schema=VisionAIAnalysisResult,
                 temperature=0.15,
             )
-            response = client.models.generate_content(
-                model=model_name or "gemini-2.5-flash",
-                contents=contents,
-                config=config,
-            )
+            primary_model = model_name or "gemini-3.5-flash-lite"
+            response = None
+            used_model = primary_model
+            last_exc: Exception | None = None
+            for candidate_model in dict.fromkeys([primary_model, "gemini-3-flash-preview"]):
+                try:
+                    response = client.models.generate_content(
+                        model=candidate_model,
+                        contents=contents,
+                        config=config,
+                    )
+                    used_model = candidate_model
+                    break
+                except Exception as candidate_exc:
+                    last_exc = candidate_exc
+                    if "503" in str(candidate_exc) or "unavailable" in str(candidate_exc).lower():
+                        continue
+                    raise
+            if response is None and last_exc is not None:
+                raise last_exc
             if getattr(response, "parsed", None) is not None and isinstance(
                 response.parsed, VisionAIAnalysisResult
             ):
@@ -112,7 +127,7 @@ def analyze_with_online_vision(
                         code="VISION_AI_EMPTY_RESPONSE",
                     )
                 parsed = VisionAIAnalysisResult.model_validate_json(raw_text)
-            return parsed, "Online Vision AI (Google Gemini)", model_name or "gemini-2.5-flash"
+            return parsed, "Online Vision AI (Google Gemini)", used_model
         except AgroTwinError:
             raise
         except Exception as exc:

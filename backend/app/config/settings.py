@@ -91,13 +91,13 @@ class Settings(BaseSettings):
 
     LLM_PROVIDER: Literal["disabled", "gemini", "openai"] = "disabled"
     GEMINI_API_KEY: str = ""
-    GEMINI_MODEL: str = "gemini-2.5-flash"
+    GEMINI_MODEL: str = "gemini-3.5-flash-lite"
     OPENAI_API_KEY: str = ""
 
     # Hybrid Plant Disease Vision AI Configuration
     DISEASE_AI_PROVIDER: Literal["disabled", "gemini", "openai", "kindwise"] = "disabled"
     DISEASE_AI_API_KEY: str = ""
-    DISEASE_AI_MODEL: str = "gemini-2.5-flash"
+    DISEASE_AI_MODEL: str = "gemini-3.5-flash-lite"
     DISEASE_ANALYSIS_MODE: Literal["hybrid", "online_ai", "local_cnn"] = "hybrid"
     ENABLE_LOCAL_CNN: bool = True
     ENABLE_ONLINE_VISION: bool = True

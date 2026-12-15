@@ -22,6 +22,7 @@ import {
   type GeocodingCandidate,
 } from '@/services/geocoding';
 import { locationService } from '@/services/api';
+import { createCartoTileLayer } from '@/utils/mapTiles';
 import type { GlobalLocation } from '@/types/agrotwin';
 
 interface GlobalLocationPickerProps {
@@ -150,10 +151,7 @@ export const GlobalLocationPicker: React.FC<GlobalLocationPickerProps> = ({
     });
 
     // Clean natural terrain/cartographic tiles matching AgroTwin (NO satellite imagery!)
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-      attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
-      maxZoom: 19,
-    }).addTo(map);
+    createCartoTileLayer(L).addTo(map);
 
     const pin = L.circleMarker([mapDraftLoc.latitude, mapDraftLoc.longitude], {
       radius: 9,

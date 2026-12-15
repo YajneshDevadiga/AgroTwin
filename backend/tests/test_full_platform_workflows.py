@@ -2,8 +2,10 @@
 
 import csv
 import io
+import os
 import unittest
 from datetime import date
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 from PIL import Image
@@ -306,17 +308,31 @@ class FullPlatformWorkflowTests(unittest.TestCase):
             img_buf = io.BytesIO()
             Image.fromarray(leaf_arr, mode="RGB").save(img_buf, format="JPEG", quality=92)
             img_buf.seek(0)
-            valid_img_untrained = client.post(
-                "/api/v1/disease/predict",
-                headers=headers_a,
-                data={"crop": "rice", "farm_id": farm_id},
-                files={"image": ("leaf.jpg", img_buf.getvalue(), "image/jpeg")},
-            )
-            self.assertEqual(valid_img_untrained.status_code, 503)
-            self.assertIn(
-                valid_img_untrained.json()["code"],
-                {"DISEASE_ENGINE_UNAVAILABLE", "CNN_WEIGHTS_MISSING", "VISION_AI_NOT_CONFIGURED"},
-            )
+            with patch.dict(
+                os.environ,
+                {
+                    "DISEASE_AI_API_KEY": "",
+                    "GEMINI_API_KEY": "",
+                    "OPENAI_API_KEY": "",
+                    "KINDWISE_API_KEY": "",
+                },
+                clear=False,
+            ):
+                get_settings.cache_clear()
+                try:
+                    valid_img_untrained = client.post(
+                        "/api/v1/disease/predict",
+                        headers=headers_a,
+                        data={"crop": "rice", "farm_id": farm_id},
+                        files={"image": ("leaf.jpg", img_buf.getvalue(), "image/jpeg")},
+                    )
+                    self.assertEqual(valid_img_untrained.status_code, 503)
+                    self.assertIn(
+                        valid_img_untrained.json()["code"],
+                        {"DISEASE_ENGINE_UNAVAILABLE", "CNN_WEIGHTS_MISSING", "VISION_AI_NOT_CONFIGURED"},
+                    )
+                finally:
+                    get_settings.cache_clear()
 
             # Generate & download PDF Report
             rep_res = client.post(

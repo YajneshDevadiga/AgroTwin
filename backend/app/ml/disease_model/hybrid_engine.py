@@ -497,7 +497,7 @@ def answer_disease_followup(
 
                 client = genai.Client(api_key=api_key)
                 resp = client.models.generate_content(
-                    model=settings.DISEASE_AI_MODEL or "gemini-2.5-flash",
+                    model=settings.DISEASE_AI_MODEL or "gemini-3.5-flash-lite",
                     contents=prompt,
                 )
                 return {

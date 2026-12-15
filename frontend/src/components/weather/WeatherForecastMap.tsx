@@ -6,6 +6,7 @@ import { reverseGeocodeLocation } from '@/services/geocoding';
 import type { GlobalLocation } from '@/types/agrotwin';
 import type { OpenMeteoData } from '@/hooks/useOpenMeteo';
 import { describeWmoCode } from '@/hooks/useOpenMeteo';
+import { createCartoTileLayer } from '@/utils/mapTiles';
 
 interface WeatherForecastMapProps {
   location: GlobalLocation;
@@ -48,11 +49,8 @@ export const WeatherForecastMap: React.FC<WeatherForecastMapProps> = ({
       worldCopyJump: true,
     });
 
-    // Clean cartographic base layer (NO satellite imagery)
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-      attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
-      maxZoom: 19,
-    }).addTo(map);
+    // Clean cartographic base layer (CARTO Voyager with optional VITE_CARTO_API_KEY + OSM fallback)
+    createCartoTileLayer(L).addTo(map);
 
     const marker = L.circleMarker([location.latitude, location.longitude], {
       radius: 10,

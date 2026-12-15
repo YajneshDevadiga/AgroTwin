@@ -11,6 +11,7 @@ interface ChatMessage {
   id: string;
   role: 'user' | 'assistant' | 'system_notice';
   text: string;
+  sources?: string[];
 }
 
 const SUGGESTED_QUESTIONS: Record<'en' | 'kn' | 'hi', string[]> = {
@@ -66,10 +67,22 @@ export const AssistantPage: React.FC = () => {
     setLoading(true);
 
     try {
-      const res = await assistantService.ask(trimmed, language, activeFarm.id);
+      const res = await assistantService.ask(trimmed, language, activeFarm.id, {
+        farm_name: activeFarm.name,
+        crop_type: activeFarm.cropType,
+        soil_type: activeFarm.soilType,
+        irrigation_method: activeFarm.irrigationMethod,
+        irrigation_frequency: activeFarm.irrigationFrequency,
+        fertilizer_type: activeFarm.fertilizerApplication,
+        area_hectares: activeFarm.landArea.hectares,
+        water_supply_mm: activeFarm.waterSupplyMm,
+        initial_soil_moisture_pct: activeFarm.initialSoilMoisturePct,
+        sowing_date: activeFarm.sowingDate,
+        location_label: activeFarm.location.label,
+      });
       setMessages((prev) => [
         ...prev,
-        { id: `a-${Date.now()}`, role: 'assistant', text: res.reply },
+        { id: `a-${Date.now()}`, role: 'assistant', text: res.reply, sources: res.sources },
       ]);
     } catch (err) {
       const msg = extractErrorMessage(
@@ -169,7 +182,21 @@ export const AssistantPage: React.FC = () => {
                           <Bot className="h-3.5 w-3.5" /> AgroTwin AI
                         </span>
                       )}
-                      <span>{m.text}</span>
+                      <span className="whitespace-pre-line">
+                        {m.text.replace(/\*\*(.*?)\*\*/g, '$1')}
+                      </span>
+                      {m.role === 'assistant' && m.sources && m.sources.length > 0 && (
+                        <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-[#14251B]/12 pt-2">
+                          {m.sources.map((src) => (
+                            <span
+                              key={src}
+                              className="rounded-full bg-[#344E41]/10 px-2 py-0.5 text-[10px] font-medium text-[#2F483B]"
+                            >
+                              {src}
+                            </span>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   </div>
                 ))}

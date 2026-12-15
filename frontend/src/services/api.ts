@@ -476,13 +476,19 @@ export const diseaseService = {
 };
 
 export const assistantService = {
-  ask: (message: string, language: string, farmId?: string) =>
+  ask: (
+    message: string,
+    language: string,
+    farmId?: string,
+    farmContext?: Record<string, unknown>,
+  ) =>
     request<{ reply: string; sources?: string[]; conversation_id?: string }>('/assistant/chat', {
       method: 'POST',
       body: JSON.stringify({
         message,
         language,
         farm_id: farmId && UUID_REGEX.test(farmId) ? farmId : undefined,
+        farm_context: farmContext,
       }),
     }),
   history: (farmId?: string) => {

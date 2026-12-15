@@ -14,17 +14,54 @@ from app.models.simulation import CropSimulation
 
 
 async def _gather_farm_context(
-    db: AsyncSession, user_id: uuid.UUID, farm_id: uuid.UUID | None
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    farm_id: uuid.UUID | None,
+    fallback_context: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     sources: list[str] = []
-    if not farm_id:
-        return {}, sources
-
-    farm = await db.scalar(
-        select(Farm).where(Farm.id == farm_id, Farm.user_id == user_id, Farm.is_deleted.is_(False))
-    )
+    farm = None
+    if farm_id:
+        farm = await db.scalar(
+            select(Farm).where(Farm.id == farm_id, Farm.user_id == user_id, Farm.is_deleted.is_(False))
+        )
     if not farm:
-        return {}, sources
+        farm = await db.scalar(
+            select(Farm)
+            .where(Farm.user_id == user_id, Farm.is_deleted.is_(False))
+            .order_by(desc(Farm.updated_at))
+        )
+    if not farm:
+        if not fallback_context or not fallback_context.get("crop_type"):
+            return {}, sources
+        crop_type = str(fallback_context.get("crop_type", "rice")).lower()
+        soil_type = str(fallback_context.get("soil_type", "loamy")).lower()
+        irrigation_method = str(fallback_context.get("irrigation_method", "drip")).lower()
+        crop_spec = get_crop_spec(crop_type)
+        soil_spec = get_soil_spec(soil_type)
+        irrig_spec = get_irrigation_spec(irrigation_method)
+        farm_name = str(fallback_context.get("farm_name") or "Active Farm Parcel")
+        location_label = str(fallback_context.get("location_label") or "Configured Location")
+        sources.extend(
+            [
+                f"Active Farm Context: {farm_name} ({crop_type}, {soil_type} soil, {irrigation_method})",
+                f"FAO-56 Crop Parameters: {crop_spec['scientific_name']}",
+                f"Soil Hydraulics Reference: {soil_spec['name']}",
+            ]
+        )
+        return {
+            "farm_name": farm_name,
+            "crop": crop_type,
+            "country": location_label,
+            "area_hectares": fallback_context.get("area_hectares"),
+            "irrigation_frequency": fallback_context.get("irrigation_frequency"),
+            "sowing_date": fallback_context.get("sowing_date"),
+            "soil": soil_spec,
+            "irrigation": irrig_spec,
+            "crop_spec": crop_spec,
+            "simulation_summary": fallback_context.get("simulation_summary"),
+            "growth_stage": fallback_context.get("growth_stage"),
+        }, sources
 
     crop_spec = get_crop_spec(farm.crop_type)
     soil_spec = get_soil_spec(farm.soil_type)
@@ -112,9 +149,10 @@ async def handle_assistant_message(
     message: str,
     language: str,
     farm_id: uuid.UUID | None = None,
+    fallback_context: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     settings = get_settings()
-    ctx, sources = await _gather_farm_context(db, user_id, farm_id)
+    ctx, sources = await _gather_farm_context(db, user_id, farm_id, fallback_context=fallback_context)
 
     convo = await db.scalar(
         select(AssistantConversation)
@@ -142,13 +180,19 @@ async def handle_assistant_message(
                 f"Use ONLY verified farm facts below and never invent satellite data or market prices.\n"
                 f"Farm Context: {ctx}\nUser Question: {message}"
             )
-            resp = client.models.generate_content(
-                model=settings.GEMINI_MODEL or "gemini-2.5-flash",
-                contents=prompt,
-            )
-            reply_text = (resp.text or "").strip() or None
-            if reply_text:
-                sources.append("Gemini Agronomic Reasoning (Grounded)")
+            primary_model = settings.GEMINI_MODEL or "gemini-3.5-flash-lite"
+            for candidate_model in dict.fromkeys([primary_model, "gemini-3-flash-preview"]):
+                try:
+                    resp = client.models.generate_content(
+                        model=candidate_model,
+                        contents=prompt,
+                    )
+                    reply_text = (resp.text or "").strip() or None
+                    if reply_text:
+                        sources.append(f"Gemini Agronomic Reasoning ({candidate_model})")
+                        break
+                except Exception:
+                    continue
         except Exception:
             reply_text = None
     elif settings.LLM_PROVIDER == "openai" and settings.OPENAI_API_KEY:

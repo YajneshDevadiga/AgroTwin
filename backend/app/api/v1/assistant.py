@@ -21,6 +21,7 @@ class AssistantChatRequest(BaseModel):
     message: str = Field(min_length=2, max_length=2000)
     language: str = Field(default="en", max_length=16)
     farm_id: str | None = None
+    farm_context: dict[str, Any] | None = None
 
 
 def _parse_optional_uuid(raw_id: str | None) -> uuid.UUID | None:
@@ -44,6 +45,7 @@ async def assistant_chat(
         message=payload.message,
         language=payload.language,
         farm_id=_parse_optional_uuid(payload.farm_id),
+        fallback_context=payload.farm_context,
     )
 
 

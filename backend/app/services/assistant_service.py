@@ -142,9 +142,13 @@ async def handle_assistant_message(
                 f"Use ONLY verified farm facts below and never invent satellite data or market prices.\n"
                 f"Farm Context: {ctx}\nUser Question: {message}"
             )
-            resp = client.models.generate_content(model="gemini-2.5-flash", contents=prompt)
-            reply_text = resp.text
-            sources.append("Gemini Agronomic Reasoning (Grounded)")
+            resp = client.models.generate_content(
+                model=settings.GEMINI_MODEL or "gemini-2.5-flash",
+                contents=prompt,
+            )
+            reply_text = (resp.text or "").strip() or None
+            if reply_text:
+                sources.append("Gemini Agronomic Reasoning (Grounded)")
         except Exception:
             reply_text = None
     elif settings.LLM_PROVIDER == "openai" and settings.OPENAI_API_KEY:
